@@ -28,7 +28,7 @@ func TestMetricsRender(t *testing.T) {
 	m.Reload(false)
 
 	var b strings.Builder
-	if err := m.WriteTo(&b); err != nil {
+	if _, err := m.WriteTo(&b); err != nil {
 		t.Fatal(err)
 	}
 	out := b.String()
@@ -62,7 +62,7 @@ func TestMetricsRender(t *testing.T) {
 
 func TestMetricsWriteError(t *testing.T) {
 	m := New("", "")
-	if err := m.WriteTo(errWriter{}); err == nil {
+	if _, err := m.WriteTo(errWriter{}); err == nil {
 		t.Fatal("expected write error")
 	}
 }

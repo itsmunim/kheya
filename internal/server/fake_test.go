@@ -270,6 +270,6 @@ func doReq(s *Server, method, host, target string, headers map[string]string) *h
 
 func metricsText(m *metrics.Metrics) string {
 	var b strings.Builder
-	_ = m.WriteTo(&b)
+	_, _ = m.WriteTo(&b)
 	return b.String()
 }

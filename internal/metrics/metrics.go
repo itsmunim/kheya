@@ -118,7 +118,7 @@ func (m *Metrics) Reload(ok bool) {
 	m.mu.Unlock()
 }
 
-func (m *Metrics) WriteTo(w io.Writer) error {
+func (m *Metrics) WriteTo(w io.Writer) (int64, error) {
 	m.mu.Lock()
 	var b strings.Builder
 	writeMetric(&b, "kheya_build_info", "gauge", "Build information.", map[string]string{
@@ -175,8 +175,8 @@ func (m *Metrics) WriteTo(w io.Writer) error {
 	m.mu.Unlock()
 
 	writeMetric(&b, "kheya_active_streams", "gauge", "Active upstream response streams.", nil, m.activeStreams.Load())
-	_, err := io.WriteString(w, b.String())
-	return err
+	n, err := io.WriteString(w, b.String())
+	return int64(n), err
 }
 
 func writeMetric(b *strings.Builder, name, typ, help string, labels map[string]string, value any) {

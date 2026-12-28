@@ -243,7 +243,7 @@ func (s *Server) serveInternal(rec *recorder, r *http.Request) {
 			rec.WriteHeader(http.StatusOK)
 			return
 		}
-		_ = s.metrics.WriteTo(rec)
+		_, _ = s.metrics.WriteTo(rec)
 	}
 }
 
