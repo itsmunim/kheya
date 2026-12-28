@@ -1,0 +1,207 @@
+:root {
+  color-scheme: light;
+  --paper: #f7f3ea;
+  --panel: #eee7da;
+  --ink: #1f2e2d;
+  --body: #33423f;
+  --muted: #6b7671;
+  --line: #d9d0c0;
+  --accent: #b65338;
+  --sea: #3d746f;
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  font-size: 18px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap {
+  width: min(780px, 100%);
+  margin: 0 auto;
+  padding: 28px 24px 56px;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 1.12rem;
+  letter-spacing: 0.01em;
+}
+
+.brand img { width: 42px; height: 42px; }
+.brand .bn {
+  margin-left: 2px;
+  color: var(--muted);
+  font-family: "Bangla Sangam MN", "Noto Serif Bengali", "Kohinoor Bangla", serif;
+  font-size: 1rem;
+}
+
+.top nav a {
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.76rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  text-decoration: none;
+  border-bottom: 1px solid var(--accent);
+  padding-bottom: 2px;
+}
+
+.top nav a:hover { color: var(--accent); }
+
+.hero { padding: 72px 0 8px; }
+
+.kicker {
+  margin: 0 0 18px;
+  color: var(--accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.74rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+h1 {
+  max-width: 11ch;
+  margin: 0 0 26px;
+  font-size: clamp(2.55rem, 7vw, 4.4rem);
+  font-weight: 500;
+  line-height: 1.03;
+  letter-spacing: -0.035em;
+}
+
+.lede {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--body);
+  font-size: 1.16rem;
+}
+
+.name {
+  max-width: 58ch;
+  margin: 34px 0 0;
+  padding-left: 16px;
+  border-left: 2px solid var(--accent);
+  color: var(--muted);
+  font-size: 0.98rem;
+}
+
+.name .bn {
+  color: var(--ink);
+  font-family: "Bangla Sangam MN", "Noto Serif Bengali", "Kohinoor Bangla", serif;
+  font-size: 1.12em;
+}
+
+section {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 28px;
+  margin-top: 64px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+
+.section-label {
+  padding-top: 5px;
+  color: var(--accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+h2 {
+  margin: 0 0 12px;
+  font-size: 1.45rem;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.section-body > :first-child { margin-top: 0; }
+p { margin: 0 0 1rem; color: var(--body); }
+p:last-child { margin-bottom: 0; }
+
+ul { margin: 0.4rem 0 0; padding-left: 1.15rem; color: var(--body); }
+li + li { margin-top: 0.38rem; }
+li::marker { color: var(--accent); }
+
+a.inline {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+code, pre {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+code {
+  padding: 0.12rem 0.32rem;
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 0.84em;
+  overflow-wrap: anywhere;
+}
+
+pre {
+  margin: 0 0 1rem;
+  padding: 17px 19px;
+  overflow-x: auto;
+  border-radius: 4px;
+  background: var(--ink);
+  color: #f4efe4;
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
+pre code { padding: 0; background: none; color: inherit; font-size: inherit; }
+
+.steps { margin: 0.75rem 0 0; padding-left: 1.25rem; }
+.steps li + li { margin-top: 0.55rem; }
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 24px;
+  margin-top: 72px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+footer a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--line); }
+footer a:hover { border-color: var(--accent); color: var(--accent); }
+
+@media (max-width: 640px) {
+  body { font-size: 17px; }
+  .wrap { padding: 20px 20px 44px; }
+  .hero { padding-top: 48px; }
+  section { display: block; margin-top: 48px; }
+  .section-label { margin-bottom: 10px; }
+  h1 { max-width: 13ch; }
+}

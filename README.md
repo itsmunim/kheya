@@ -1,13 +1,17 @@
 # Kheya
 
+![Kheya logo](docs/logo.svg)
+
 ![Coverage](docs/coverage.svg)
+
+> **খেয়া (kheya)** — Bengali for "ferry" or "ferryboat": a small boat that carries you across the river and on to where you are going.
 
 Kheya is a small, stateless static-site server for private S3-compatible object storage (Cloudflare R2 included). It maps Host headers to sites in a bucket, serves objects through signed upstream requests, and never exposes bucket credentials or listing to clients.
 
 ## Table of Contents
 
 - [Features](#features)
-- [Build and run](#build-and-run)
+- [Get started](#get-started)
 - [Local demo](#local-demo)
 - [Configuration](#configuration)
 - [Request semantics](#request-semantics)
@@ -28,7 +32,27 @@ Kheya is a small, stateless static-site server for private S3-compatible object 
 - Prometheus text metrics, JSON request logs, request IDs, health/readiness endpoints.
 - Graceful shutdown, upstream concurrency limit, TLS verification options and custom CA for upstream.
 
-## Build and run
+## Get started
+
+### Use the Docker image
+
+For production, pull an explicit version tag rather than `latest`.
+
+```sh
+docker pull ghcr.io/itsmunim/kheya:latest
+
+cp .env.example .env                 # fill in R2_ACCESS_KEY and R2_ACCESS_SECRET
+cp examples/config.json config.json  # set storage.endpoint, bucket, prefix, and hosts
+
+docker run --rm -p 8080:8080 --env-file .env \
+  -v "$PWD/config.json:/etc/kheya/config.json:ro" \
+  ghcr.io/itsmunim/kheya:latest \
+  -config /etc/kheya/config.json
+```
+
+The image runs as non-root (`65532`) with a writable `/var/cache/kheya` directory for the optional local cache, so the example config works as-is. No writable volume is required; if you run with a read-only root filesystem, mount an `emptyDir`/tmpfs at `cache.dir` (or disable `cache`). Point the hostnames in `config.json` at the container and put TLS in front at your edge, or test locally with `curl -H 'Host: docs.example.com' http://127.0.0.1:8080/`.
+
+### Build from source
 
 Requires Go 1.25 or newer.
 

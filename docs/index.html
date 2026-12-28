@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta
+    name="google-site-verification"
+    content="lcQ1Xwf6F07fGqKHd8tK9favfrdSmfv6t8-G1OJ4IA8"
+  >
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-NY00GC92QL"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag() {
+      dataLayer.push(arguments);
+    }
+    gtag('js', new Date());
+
+    gtag('config', 'G-NY00GC92QL');
+  </script>
+  <title>Kheya — static sites from private object storage</title>
+  <meta name="description" content="Kheya is a small, stateless Go server for serving static sites from private S3-compatible buckets like Cloudflare R2.">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="./" aria-label="Kheya home">
+        <img src="logo.svg" alt="" width="42" height="42">
+        <span>Kheya</span>
+        <span class="bn" lang="bn">খেয়া</span>
+      </a>
+      <nav aria-label="Project links">
+        <a href="https://github.com/itsmunim/kheya">GitHub ↗</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="intro">
+        <p class="kicker">Static hosting for private buckets</p>
+        <h1 id="intro">A small boat for your static sites.</h1>
+        <p class="lede">
+          Kheya is a small, stateless server that serves static sites from private
+          S3-compatible storage — Cloudflare R2, S3, MinIO, and friends. It maps
+          hosts to bucket prefixes, applies the static-site behavior your users
+          expect, and signs every upstream request with SigV4. Your bucket stays private.
+        </p>
+        <p class="name">
+          <span class="bn" lang="bn">খেয়া</span> <em>(kheya)</em> is Bengali for a ferry:
+          a small boat that carries you across the river and on to where you are going.
+        </p>
+      </section>
+
+      <section aria-labelledby="what">
+        <div class="section-label">What it does</div>
+        <div class="section-body">
+          <h2 id="what">One small server in front of your bucket.</h2>
+          <p>
+            Run one deployment and serve many sites from shared storage. Each site
+            is a host pattern and a bucket prefix; Kheya handles the rest without a
+            database, a per-site process, or a writable volume.
+          </p>
+          <ul>
+            <li>Exact and wildcard host routing, with a root prefix per site</li>
+            <li>Directory indexes, SPA fallback, custom 404s, redirects, response headers, CORS, and forward-auth</li>
+            <li>Streaming GET/HEAD, byte ranges, conditional requests, and precompressed <code>.br</code>/<code>.gz</code> variants</li>
+            <li>Optional bounded local-disk cache, Prometheus metrics, JSON logs, and atomic config reload</li>
+          </ul>
+        </div>
+      </section>
+
+      <section aria-labelledby="start">
+        <div class="section-label">Get started</div>
+        <div class="section-body">
+          <h2 id="start">Pull the image, point it at a bucket.</h2>
+          <p>
+            The image is published to GitHub Container Registry for Linux amd64 and arm64.
+            Copy the example config, fill in your endpoint and bucket names, then run it
+            with credentials in the environment.
+          </p>
+<pre><code>docker pull ghcr.io/itsmunim/kheya:latest
+
+# config.json: copy examples/config.json and set storage.endpoint + sites
+docker run --rm -p 8080:8080 \
+  -e R2_ACCESS_KEY=your-access-key \
+  -e R2_ACCESS_SECRET=your-secret-key \
+  -v "$PWD/config.json:/etc/kheya/config.json:ro" \
+  ghcr.io/itsmunim/kheya:latest \
+  -config /etc/kheya/config.json</code></pre>
+          <ol class="steps">
+            <li>Open <a class="inline" href="https://github.com/itsmunim/kheya/blob/main/examples/config.json">examples/config.json</a> and save it as <code>config.json</code>.</li>
+            <li>Set your storage endpoint and the bucket, prefix, and hosts for each site.</li>
+            <li>Run the container above, point DNS at it, and put TLS in front at your edge or gateway.</li>
+          </ol>
+          <p style="margin-top: 1rem">
+            Need a bucket to try first? The repo includes a four-site
+            <a class="inline" href="https://github.com/itsmunim/kheya#local-demo">local demo</a>
+            with seeded fixtures and a multi-host config.
+          </p>
+        </div>
+      </section>
+
+      <section aria-labelledby="source">
+        <div class="section-label">From source</div>
+        <div class="section-body">
+          <h2 id="source">Build it, read it, run the tests.</h2>
+          <p>
+            Kheya is Go 1.25, a single static binary, and a small set of stdlib-first
+            packages. The repository contains the full <a class="inline" href="https://github.com/itsmunim/kheya#readme">README</a>,
+            configuration reference, Docker and Kubernetes examples, and the live R2
+            integration test.
+          </p>
+<pre><code>git clone https://github.com/itsmunim/kheya.git
+cd kheya
+make test
+make build
+./bin/kheya -config config.json</code></pre>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>Kheya — <span lang="bn">খেয়া</span>, a small ferry.</span>
+      <span><a href="https://github.com/itsmunim/kheya">github.com/itsmunim/kheya</a></span>
+    </footer>
+  </div>
+</body>
+</html>
