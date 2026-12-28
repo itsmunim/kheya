@@ -1,6 +1,21 @@
 # Kheya
 
+![Coverage](docs/coverage.svg)
+
 Kheya is a small, stateless static-site server for private S3-compatible object storage (Cloudflare R2 included). It maps Host headers to sites in a bucket, serves objects through signed upstream requests, and never exposes bucket credentials or listing to clients.
+
+## Table of Contents
+
+- [Features](#features)
+- [Build and run](#build-and-run)
+- [Local demo](#local-demo)
+- [Configuration](#configuration)
+- [Request semantics](#request-semantics)
+- [Upstream operations](#upstream-operations)
+- [Benchmark report](#benchmark-report)
+- [Operations](#operations)
+- [Integration test and R2 setup](#integration-test-and-r2-setup)
+- [Scope](#scope)
 
 ## Features
 
@@ -37,6 +52,56 @@ Run the optional benchmarks:
 ```sh
 make bench
 ```
+
+## Local demo
+
+`examples/local/` contains a four-site demo backed by one shared R2 bucket (`kheya-local-demo` by default). The fixtures are plain files under `examples/local/sites/`; the seed script uploads them under `sites/<site>/` and also generates `.br`/`.gz` siblings for compressible files.
+
+| Host | Site behavior |
+| --- | --- |
+| `abc.local` | Static site with directory index, custom 404, `/old` redirect, byte-range file, precompressed assets, immutable asset headers. |
+| `bbc.local` | SPA fallback for extensionless routes, `/docs` redirect, custom 404 for asset-like paths, CORS preflight, precompressed assets. |
+| `k.local`, `www.k.local` | Exact + `*.k.local` wildcard matching, plain text object, custom 404, custom response header. |
+| `secure.local` | Forward-auth demo: `401` without `X-Forwarded-User`, `200` with the header. |
+
+Seeding needs Node.js 22+ (for `.br`/`.gz` generation) and the AWS CLI, plus `R2_ENDPOINT`, `R2_ACCESS_KEY`, and `R2_ACCESS_SECRET` in `.env`. The seed script creates the bucket if missing and writes the rendered config to `.local/config.json` (gitignored).
+
+```sh
+# 1. Map the demo hosts to localhost (needs sudo; macOS/Linux)
+sudo tee -a /etc/hosts < examples/local/hosts.txt
+
+# 2. Upload fixtures and render .local/config.json
+node examples/local/seed.mjs   # or: make demo-seed
+
+# 3. Build and start Kheya (loads .env and runs in the foreground)
+make build
+make demo-run
+```
+
+Open `http://abc.local:8080`, `http://bbc.local:8080`, `http://k.local:8080`, or `http://secure.local:8080`. Secure Local requires a header, for example:
+
+```sh
+curl -i http://secure.local:8080/ -H 'X-Forwarded-User: demo-user'
+```
+
+If `/etc/hosts` is not mapped yet, test with curl `--resolve`:
+
+```sh
+curl -i --resolve abc.local:8080:127.0.0.1 http://abc.local:8080/old
+curl -i --resolve abc.local:8080:127.0.0.1 -H 'Range: bytes=0-9' http://abc.local:8080/range.txt
+curl -i --resolve bbc.local:8080:127.0.0.1 http://bbc.local:8080/dashboard
+curl -i --resolve k.local:8080:127.0.0.1 http://k.local:8080/
+curl -i --resolve www.k.local:8080:127.0.0.1 http://www.k.local:8080/
+curl -i --resolve secure.local:8080:127.0.0.1 http://secure.local:8080/
+```
+
+To remove every demo object and the bucket:
+
+```sh
+node examples/local/seed.mjs --delete   # or: make demo-clean
+```
+
+Set `KHEYA_DEMO_BUCKET` to use a different bucket name. The seed script needs bucket create/delete permission; use read-only credentials for the running server in production.
 
 ## Configuration
 
@@ -118,20 +183,21 @@ The local cache caps object size and never caches partial, private/no-store, aut
 
 ## Benchmark report
 
-Measured on an Apple M1 Pro (10 logical CPUs), Go 1.25, with an in-memory fake upstream and `httptest.ResponseRecorder` as the sink (`-benchtime=100x`). The recorder buffers the response body, so per-op allocations include the body; production streaming writes directly to the network and does not buffer full objects.
+Measured on an Apple M1 Pro (10 logical CPUs), Go 1.25, with an in-memory fake upstream and `httptest.ResponseRecorder` as the sink (`-benchtime=100x`). The recorder buffers the response body, so per-op allocations include the body; production streaming writes directly to the network and does not buffer full objects. Run `make bench` to reproduce.
 
 | Benchmark | Time/op | Throughput | Alloc/op |
 | --- | --- | --- | --- |
-| Object 1 KiB | 5.9 µs | 173 MB/s | 9.4 KB |
-| Object 100 KiB | 35.1 µs | 2.9 GB/s | 240 KB |
-| Object 1 MiB | 271 µs | 3.9 GB/s | 2.1 MB |
-| Object 10 MiB | 1.83 ms | 5.7 GB/s | 33.5 MB |
-| Cache hit, 1 KiB | 56 µs | 18 MB/s | 11.4 KB |
-| Cache miss/uncacheable, 1 KiB | 64 µs | 16 MB/s | 11.9 KB |
-| Range 1 KiB from 1 MiB | 7.8 µs | 132 MB/s | 10.7 KB |
-| Concurrent 100 KiB streams (`RunParallel`) | 41 µs | 2.5 GB/s | 246 KB |
+| Object 1 KiB | 5.6 µs | 182 MB/s | 9.4 KB |
+| Object 100 KiB | 34 µs | 3.0 GB/s | 239 KB |
+| Object 1 MiB | 286 µs | 3.7 GB/s | 2.1 MB |
+| Object 10 MiB | 3.10 ms | 3.4 GB/s | 33.5 MB |
+| Cache hit, 1 KiB | 66 µs | 16 MB/s | 11.4 KB |
+| Cache miss/uncacheable, 1 KiB | 93 µs | 11 MB/s | 11.9 KB |
+| Range 1 KiB from 1 MiB | 10.8 µs | 95 MB/s | 10.4 KB |
+| Concurrent 100 KiB streams (`RunParallel`) | 43 µs | 2.4 GB/s | 241 KB |
+| 100k exact-host config lookup | 142 ns | — | 32 B (1 alloc) |
 
-Synthetic config benchmark: `TestLargeConfigLookup` compiles and routes 100,000 exact-host sites in about 32 ms on the same machine (including map construction). The benchmark numbers exclude real R2 network latency; the live integration test is the source of truth for end-to-end R2 behavior once credentials with bucket create/delete permission are available.
+`TestLargeConfigLookup` compiles and routes 100,000 exact-host sites in about 32 ms (including map construction), and `BenchmarkLookup100k` measures the request-time lookup path with no per-request site list allocation. Benchmark numbers exclude real R2 network latency; the live integration test is the source of truth for end-to-end R2 behavior.
 
 ## Operations
 
