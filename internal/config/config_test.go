@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -248,3 +249,32 @@ func TestLoad(t *testing.T) {
 type errReader struct{}
 
 func (errReader) Read([]byte) (int, error) { return 0, errors.New("boom") }
+
+func TestLargeConfigLookup(t *testing.T) {
+	const n = 100000
+	sites := make([]Site, n)
+	for i := range sites {
+		sites[i] = Site{
+			ID:     fmt.Sprintf("site-%d", i),
+			Hosts:  []string{fmt.Sprintf("site-%d.example.com", i)},
+			Bucket: "shared",
+			Prefix: fmt.Sprintf("sites/%d", i),
+		}
+	}
+	start := time.Now()
+	snap, err := Compile(&Config{Storage: StorageConfig{Endpoint: "https://example.invalid"}, Sites: sites})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("compiled %d sites in %s", n, time.Since(start))
+	for _, i := range []int{0, n / 2, n - 1} {
+		host := fmt.Sprintf("site-%d.example.com:443", i)
+		site := snap.Lookup(host)
+		if site == nil || site.ID != fmt.Sprintf("site-%d", i) {
+			t.Fatalf("lookup %q = %+v", host, site)
+		}
+	}
+	if snap.Lookup("missing.example.com") != nil {
+		t.Fatal("unknown host matched")
+	}
+}

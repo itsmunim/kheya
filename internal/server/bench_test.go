@@ -101,3 +101,42 @@ func BenchmarkRangeRequest(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkCacheMissSmall(b *testing.B) {
+	dir := b.TempDir()
+	cfg := `{"storage":{"endpoint":"http://x"},"cache":{"dir":"` + dir + `","ttl":"1m","maxObjectBytes":1},"sites":[{"id":"docs","hosts":["docs.test"],"bucket":"bkt","prefix":"site"}]}`
+	store := newFakeStore()
+	store.set("bkt", "site/index.html", strings.Repeat("x", 1<<10), http.Header{"Content-Type": {"text/html"}})
+	c, err := cache.New(dir, 1<<20, 1<<20)
+	if err != nil {
+		b.Fatal(err)
+	}
+	srv := benchServer(b, cfg, store, c)
+	b.SetBytes(1 << 10)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		rec := benchRequest(srv, "GET", "/", nil)
+		if rec.Code != 200 || rec.Body.Len() != 1<<10 {
+			b.Fatalf("code=%d len=%d", rec.Code, rec.Body.Len())
+		}
+	}
+}
+
+func BenchmarkConcurrentStreams(b *testing.B) {
+	cfg := `{"storage":{"endpoint":"http://x"},"sites":[{"id":"docs","hosts":["docs.test"],"bucket":"bkt","prefix":"site"}]}`
+	store := newFakeStore()
+	store.set("bkt", "site/blob.bin", strings.Repeat("x", 100<<10), http.Header{"Content-Type": {"application/octet-stream"}})
+	srv := benchServer(b, cfg, store, nil)
+	b.SetBytes(100 << 10)
+	b.ReportAllocs()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			rec := benchRequest(srv, "GET", "/blob.bin", nil)
+			if rec.Code != 200 {
+				b.Fatalf("code=%d", rec.Code)
+			}
+		}
+	})
+}
