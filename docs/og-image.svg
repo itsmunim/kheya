@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <g id="boat">
+      <circle cx="45.5" cy="16.5" r="8" fill="#c15a3d"/>
+      <path d="M32 12.5v27" stroke="#1f2e2d" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M34.5 16.5c5.3 3.2 8.7 8.7 9.9 15.5H34.5V16.5Z" fill="#1f2e2d"/>
+      <path d="M8 39.5h48c-1.7 8.7-8.6 14-18 14H26c-9.4 0-16.3-5.3-18-14Z" fill="#1f2e2d"/>
+      <path d="M6 57.5c4.2-2.2 8.4-2.2 12.6 0s8.4 2.2 12.6 0 8.4-2.2 12.6 0 8.4 2.2 12.6 0" stroke="#4f7f7a" stroke-width="2.4" stroke-linecap="round"/>
+    </g>
+  </defs>
+
+  <rect width="1200" height="630" fill="#f7f3ea"/>
+  <rect x="44" y="44" width="1112" height="542" rx="28" stroke="#d9d0c0" stroke-width="2"/>
+
+  <use href="#boat" transform="translate(88 82) scale(0.88)"/>
+  <text x="158" y="123" fill="#1f2e2d" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="34" font-weight="500">Kheya</text>
+  <text x="272" y="123" fill="#6b7671" font-family="Bangla Sangam MN, Noto Serif Bengali, Kohinoor Bangla, serif" font-size="24">খেয়া</text>
+
+  <text x="88" y="214" fill="#b65338" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" letter-spacing="2.4">STATIC HOSTING FOR PRIVATE BUCKETS</text>
+  <text x="88" y="306" fill="#1f2e2d" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="68" font-weight="500" letter-spacing="-2">Serve static sites</text>
+  <text x="88" y="384" fill="#1f2e2d" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="68" font-weight="500" letter-spacing="-2">from private buckets.</text>
+
+  <text x="88" y="443" fill="#33423f" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="25">One small, stateless Go server for R2, S3, and MinIO.</text>
+  <text x="88" y="478" fill="#33423f" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="25">Host routing, SPA fallback, ranges, cache, and metrics.</text>
+
+  <use href="#boat" transform="translate(835 150) scale(4.2)"/>
+
+  <line x1="88" y1="522" x2="1112" y2="522" stroke="#d9d0c0" stroke-width="2"/>
+  <text x="88" y="569" fill="#b65338" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="21">https://itsmunim.github.io/kheya/</text>
+  <text x="1112" y="569" fill="#6b7671" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="19">github.com/itsmunim/kheya</text>
+</svg>

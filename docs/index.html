@@ -19,8 +19,107 @@
     gtag('config', 'G-NY00GC92QL');
   </script>
   <title>Kheya — static sites from private object storage</title>
-  <meta name="description" content="Kheya is a small, stateless Go server for serving static sites from private S3-compatible buckets like Cloudflare R2.">
+  <meta name="description" content="Serve static sites from private S3-compatible buckets with a small, stateless Go server. Host routing, SPA fallback, ranges, cache, and metrics.">
+  <meta name="author" content="Md Abdul Munim">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+  <meta name="application-name" content="Kheya">
+  <meta name="theme-color" content="#f7f3ea">
+  <link rel="canonical" href="https://itsmunim.github.io/kheya/">
   <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Kheya">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Kheya — static sites from private object storage">
+  <meta property="og:description" content="Serve static sites from private S3-compatible buckets with a small, stateless Go server. Host routing, SPA fallback, ranges, cache, and metrics.">
+  <meta property="og:url" content="https://itsmunim.github.io/kheya/">
+  <meta property="og:image" content="https://itsmunim.github.io/kheya/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Kheya — serve static sites from private buckets.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Kheya — static sites from private object storage">
+  <meta name="twitter:description" content="Serve static sites from private S3-compatible buckets with a small, stateless Go server. Host routing, SPA fallback, ranges, cache, and metrics.">
+  <meta name="twitter:image" content="https://itsmunim.github.io/kheya/og-image.png">
+  <meta name="twitter:image:alt" content="Kheya — serve static sites from private buckets.">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "@id": "https://itsmunim.github.io/kheya/#website",
+          "url": "https://itsmunim.github.io/kheya/",
+          "name": "Kheya",
+          "alternateName": ["খেয়া", "Kheya static site server"],
+          "description": "Serve static sites from private S3-compatible buckets with a small, stateless Go server.",
+          "inLanguage": "en",
+          "publisher": { "@id": "https://itsmunim.github.io/kheya/#author" }
+        },
+        {
+          "@type": "WebPage",
+          "@id": "https://itsmunim.github.io/kheya/#webpage",
+          "url": "https://itsmunim.github.io/kheya/",
+          "name": "Kheya — static sites from private object storage",
+          "description": "Serve static sites from private S3-compatible buckets with a small, stateless Go server. Host routing, SPA fallback, ranges, cache, and metrics.",
+          "isPartOf": { "@id": "https://itsmunim.github.io/kheya/#website" },
+          "about": { "@id": "https://itsmunim.github.io/kheya/#software" },
+          "primaryImageOfPage": { "@id": "https://itsmunim.github.io/kheya/#og-image" },
+          "inLanguage": "en"
+        },
+        {
+          "@type": "SoftwareApplication",
+          "@id": "https://itsmunim.github.io/kheya/#software",
+          "name": "Kheya",
+          "alternateName": "খেয়া",
+          "description": "A small, stateless Go server for serving static sites from private S3-compatible buckets such as Cloudflare R2, Amazon S3, and MinIO.",
+          "applicationCategory": "DeveloperApplication",
+          "applicationSubCategory": "Static site server",
+          "operatingSystem": "Linux, macOS",
+          "programmingLanguage": "Go",
+          "url": "https://itsmunim.github.io/kheya/",
+          "codeRepository": "https://github.com/itsmunim/kheya",
+          "downloadUrl": "https://github.com/itsmunim/kheya/releases/latest",
+          "softwareRequirements": "Docker, or Go 1.25+ to build from source",
+          "isAccessibleForFree": true,
+          "featureList": [
+            "Exact and wildcard host routing",
+            "Static hosting from private S3-compatible buckets",
+            "SPA fallback, custom 404s, redirects, headers, CORS, and forward-auth",
+            "Byte ranges, conditional requests, and precompressed .br and .gz assets",
+            "Optional bounded local-disk cache",
+            "Prometheus metrics and JSON logs",
+            "Semantic-versioned multi-arch container image"
+          ],
+          "image": { "@id": "https://itsmunim.github.io/kheya/#og-image" },
+          "author": { "@id": "https://itsmunim.github.io/kheya/#author" },
+          "publisher": { "@id": "https://itsmunim.github.io/kheya/#author" }
+        },
+        {
+          "@type": "Person",
+          "@id": "https://itsmunim.github.io/kheya/#author",
+          "name": "Md Abdul Munim",
+          "url": "https://github.com/itsmunim",
+          "sameAs": [
+            "https://github.com/itsmunim",
+            "https://github.com/itsmunim/kheya"
+          ]
+        },
+        {
+          "@type": "ImageObject",
+          "@id": "https://itsmunim.github.io/kheya/#og-image",
+          "url": "https://itsmunim.github.io/kheya/og-image.png",
+          "contentUrl": "https://itsmunim.github.io/kheya/og-image.png",
+          "width": 1200,
+          "height": 630,
+          "caption": "Kheya — serve static sites from private buckets."
+        }
+      ]
+    }
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
