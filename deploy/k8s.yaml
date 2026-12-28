@@ -1,0 +1,138 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kheya-config
+data:
+  config.json: |
+    {
+      "listen": ":8080",
+      "storage": {
+        "endpoint": "https://<account-id>.r2.cloudflarestorage.com",
+        "region": "auto",
+        "pathStyle": true,
+        "accessKeyEnv": "R2_ACCESS_KEY",
+        "secretKeyEnv": "R2_ACCESS_SECRET"
+      },
+      "cache": {
+        "dir": "/var/cache/kheya",
+        "maxBytes": 67108864,
+        "maxObjectBytes": 1048576,
+        "ttl": "60s"
+      },
+      "maxConcurrentUpstreams": 64,
+      "shutdownTimeout": "10s",
+      "sites": [
+        {
+          "id": "docs",
+          "hosts": ["docs.example.com"],
+          "bucket": "kheya-sites",
+          "prefix": "docs",
+          "index": "index.html",
+          "spaFallback": "index.html",
+          "notFoundObject": "404.html",
+          "precompressed": true,
+          "cors": false
+        }
+      ]
+    }
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: kheya-r2
+type: Opaque
+stringData:
+  access-key: replace-me
+  secret-key: replace-me
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kheya
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: kheya
+  template:
+    metadata:
+      labels:
+        app: kheya
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+      containers:
+        - name: kheya
+          image: ghcr.io/itsmunim/kheya:latest
+          imagePullPolicy: IfNotPresent
+          args: ["-config", "/etc/kheya/config.json"]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: R2_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: kheya-r2
+                  key: access-key
+            - name: R2_ACCESS_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: kheya-r2
+                  key: secret-key
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/kheya
+              readOnly: true
+            - name: cache
+              mountPath: /var/cache/kheya
+      volumes:
+        - name: config
+          configMap:
+            name: kheya-config
+        - name: cache
+          emptyDir:
+            sizeLimit: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kheya
+spec:
+  selector:
+    app: kheya
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

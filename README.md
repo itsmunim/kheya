@@ -1,0 +1,128 @@
+# Kheya
+
+Kheya is a small, stateless static-site server for private S3-compatible object storage (Cloudflare R2 included). It maps Host headers to sites in a bucket, serves objects through signed upstream requests, and never exposes bucket credentials or listing to clients.
+
+## Features
+
+- JSON configuration from a local file or HTTP(S) URL; atomic reload via `SIGHUP` or optional polling (`-config-refresh`).
+- Exact and single-level wildcard (`*.example.com`) host routing, multiple sites per bucket/prefix.
+- Directory indexes, custom 404 objects, SPA fallback, permanent redirects, per-path response headers, CORS, forward-auth.
+- Precompressed `.br`/`.gz` variants when `precompressed` is enabled and the client advertises support.
+- Streaming GET/HEAD, single byte ranges, conditional requests, `If-Range` validation, upstream error sanitization.
+- Bounded local-disk cache (size, object-size cap, TTL) for GET responses.
+- Prometheus text metrics, JSON request logs, request IDs, health/readiness endpoints.
+- Graceful shutdown, upstream concurrency limit, TLS verification options and custom CA for upstream.
+
+## Build and run
+
+Requires Go 1.25 or newer.
+
+```sh
+cp .env.example .env   # then fill in real values; .env is gitignored
+set -a; . ./.env; set +a
+make build
+./bin/kheya -config examples/config.json
+```
+
+Run tests and coverage:
+
+```sh
+make test
+make cover
+go vet ./...
+```
+
+Run the optional benchmarks:
+
+```sh
+make bench
+```
+
+## Configuration
+
+The config is strict JSON: unknown fields are rejected. Durations are strings such as `"10s"` or `"1m"`.
+
+Top-level fields:
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `listen` | `":8080"` | TCP listen address. Kheya serves plain HTTP; terminate TLS at the edge. |
+| `storage` | required | S3-compatible endpoint and credentials source. |
+| `cache` | disabled when `dir` is empty | Local-disk cache settings. |
+| `sites` | required | At least one site definition. |
+| `shutdownTimeout` | `"10s"` | Graceful HTTP shutdown deadline. |
+| `readHeaderTimeout` | `"5s"` | HTTP server header read timeout. |
+| `idleTimeout` | `"60s"` | HTTP keep-alive idle timeout. |
+| `maxConcurrentUpstreams` | unlimited when `0` | Maximum simultaneous storage operations. |
+
+`storage` fields:
+
+| Field | Meaning |
+| --- | --- |
+| `endpoint` | S3 API URL, for example `https://<account-id>.r2.cloudflarestorage.com`. |
+| `region` | AWS region or `auto` (default). |
+| `pathStyle` | Use path-style addressing; defaults to `true` for R2 compatibility. |
+| `accessKeyEnv`, `secretKeyEnv` | Environment variables holding static credentials. If omitted, the AWS SDK default chain is used. |
+| `credentialsFile`, `credentialsProfile` | Optional shared credentials file/profile. |
+| `caFile`, `insecureSkipVerify` | Optional custom CA bundle or upstream TLS verification override. |
+
+`cache` fields: `dir`, `maxBytes` (default 64 MiB), `maxObjectBytes` (default 1 MiB), `ttl` (default `60s`). Objects larger than `maxObjectBytes` are streamed and not cached. Cache entries are reusable across requests and stored atomically.
+
+Site fields:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Unique site identifier used in logs. |
+| `hosts` | Exact hostnames and/or `*.suffix` wildcard hosts. Overlapping hosts are rejected. |
+| `bucket`, `prefix` | Bucket and optional key prefix (leading/trailing slashes trimmed). |
+| `index` | Directory index object; default `index.html`. |
+| `spaFallback` | Object served when an extensionless path does not exist. |
+| `spaFallbackAssets` | When true, SPA fallback also applies to paths that look like files. Default false. |
+| `notFoundObject` | Object served as the body for 404 responses when present. |
+| `precompressed` | Enables `.br`/`.gz` sibling lookup according to `Accept-Encoding`. Default false. |
+| `headers` | Map of path pattern to response headers. Exact paths or a trailing `/*` prefix are supported. |
+| `redirects` | Map of clean request paths to redirect targets, returned as `301`. |
+| `cors` | Enables `OPTIONS` preflight and `Access-Control-Allow-Origin: *` plus exposure headers on GET/HEAD. |
+| `auth` | `{"type":"forward","header":"X-Forwarded-User"}` rejects requests without a non-empty trusted header with `401`. |
+
+See `examples/config.json` for a complete example.
+
+## Request semantics
+
+- Only `GET`, `HEAD`, and `OPTIONS` are accepted. `OPTIONS` is accepted only on CORS-enabled sites.
+- Paths are resolved under the site prefix. Traversal (`..`), encoded separators/dots, backslashes, NUL bytes, and malformed encodings are rejected before any upstream request.
+- A path ending in `/` maps to the index object. A path without an extension also tries a directory index if needed.
+- For GET/HEAD misses, Kheya optionally tries the SPA fallback (extensionless paths by default), then the custom 404 object, and otherwise returns a plain 404 without upstream XML details.
+- Precompressed variants are selected before serving the original object when enabled and accepted by the client. `Vary: Accept-Encoding` and `Content-Encoding` are set by Kheya.
+- Range and conditional headers are forwarded to upstream; only single byte ranges are supported. `If-Range` is validated with an upstream HEAD when necessary. Upstream `4xx` responses that are not safe to expose (for example auth/ACL failures) are mapped to `502`.
+- Cacheable GET responses are stored only when allowed by site/config rules; partial or aborted streams are not cached.
+- Upstream network/5xx failures return a plain `502` and are logged with request ID and site ID.
+- `/healthz`, `/readyz`, and `/metrics` are intentionally unauthenticated and ignore host routing. Restrict them at the network/ingress layer; do not expose `/metrics` publicly.
+- Config reload swaps the site snapshot atomically. Invalid reloads keep the previous config and increment the reload-failure metric.
+
+## Operations
+
+- Logs are JSON on stderr and include method, host, path, status, bytes, duration, request ID, and site.
+- Prometheus metrics use bounded labels (method, status class/status, site, cache result, upstream result) to avoid cardinality blowups. See the source in `internal/metrics` for exact names.
+- `SIGHUP` reloads the config. For HTTP config sources, `-config-refresh 30s` additionally polls the config URL.
+- Graceful shutdown waits up to `shutdownTimeout` for active requests.
+
+Docker and Kubernetes examples are provided in `Dockerfile` and `deploy/k8s.yaml`. The deployment runs non-root with a read-only root filesystem, mounts config and an `emptyDir` cache, and reads R2 credentials from a Secret via `R2_ACCESS_KEY`/`R2_ACCESS_SECRET`. Replace the placeholder endpoint, bucket, host, and image before applying.
+
+## Integration test and R2 setup
+
+The build-tagged integration test creates a temporary bucket, uploads fixtures across two site prefixes, exercises routing, SPA/404, redirects, precompressed, range, conditionals, CORS, custom headers, traversal protection, cache-after-delete, and metrics, then deletes every object and the bucket in cleanup.
+
+It reads credentials from the process environment or the repo `.env`, and needs an admin-capable R2 token for bucket create/delete. It skips when no endpoint is configured.
+
+```sh
+# Add R2_ENDPOINT plus R2_ACCESS_KEY/R2_ACCESS_SECRET to .env,
+# or export them before running.
+R2_ENDPOINT="https://<account-id>.r2.cloudflarestorage.com" make integration
+```
+
+The bucket name is `kheya-it-<timestamp>` and must be globally unique within the account. Cleanup retries bucket deletion and reports any object or bucket that could not be removed.
+
+## Scope
+
+Kheya deliberately stays small: JSON config only, SigV4 S3-compatible storage, read-only serving (the only write behavior is the optional local cache), no TLS listener, no bucket creation in production, and no built-in authentication system beyond trusting a forward-auth header. Use a private bucket and an ingress/proxy you trust to set that header.
