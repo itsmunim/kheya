@@ -12,6 +12,7 @@ const sitesDir = path.join(here, "sites");
 const localDir = path.join(repoRoot, ".local");
 const configTemplate = path.join(here, "config.template.json");
 const configOutput = path.join(localDir, "config.json");
+const metaFile = path.join(localDir, "demo.json");
 const deleteMode = process.argv.includes("--delete");
 
 function loadDotEnv(file) {
@@ -44,10 +45,19 @@ function envValue(...keys) {
   return "";
 }
 
+let meta = {};
+try {
+  meta = JSON.parse(fs.readFileSync(metaFile, "utf8"));
+} catch {
+  meta = {};
+}
+
 const endpoint = envValue("KHEYA_R2_ENDPOINT", "R2_ENDPOINT");
 const accessKey = envValue("R2_ACCESS_KEY", "R2_ACCESS_KEY_ID", "AWS_ACCESS_KEY_ID");
 const secretKey = envValue("R2_ACCESS_SECRET", "R2_SECRET_ACCESS_KEY", "AWS_SECRET_ACCESS_KEY");
-const bucket = process.env.KHEYA_DEMO_BUCKET || "kheya-local-demo";
+const bucket = process.env.KHEYA_DEMO_BUCKET || meta.bucket || "kheya-local-demo";
+const demoPrefix = (process.env.KHEYA_DEMO_PREFIX || meta.prefix || "sites").replace(/^\/+|\/+$/g, "");
+if (!demoPrefix || demoPrefix.includes("..")) throw new Error("KHEYA_DEMO_PREFIX must be a non-empty key prefix without '..'");
 
 if (!endpoint) throw new Error("R2_ENDPOINT is required (set it in .env)");
 if (!accessKey || !secretKey) throw new Error("R2_ACCESS_KEY and R2_ACCESS_SECRET are required (set them in .env)");
@@ -82,17 +92,20 @@ function aws(args, { allowFail = false } = {}) {
 function ensureBucket() {
   const head = aws(["s3api", "head-bucket", "--bucket", bucket], { allowFail: true });
   if (head.ok) {
-    console.log(`bucket ${bucket} already exists`);
-    return;
+    const createdBySeed = meta.bucket === bucket && meta.created === true;
+    console.log(`using existing bucket ${bucket}`);
+    return createdBySeed;
   }
   const created = aws(["s3api", "create-bucket", "--bucket", bucket], { allowFail: true });
   if (!created.ok) {
     const check = aws(["s3api", "head-bucket", "--bucket", bucket], { allowFail: true });
     if (!check.ok) {
-      throw new Error(`create bucket ${bucket} failed: ${created.stderr || created.stdout}`);
+      throw new Error(`create bucket ${bucket} failed (or set KHEYA_DEMO_BUCKET to a bucket you can access): ${created.stderr || created.stdout}`);
     }
+    return false;
   }
   console.log(`created bucket ${bucket}`);
+  return true;
 }
 
 const contentTypes = {
@@ -140,7 +153,7 @@ function putObject(key, bodyPath, contentType) {
 }
 
 function seed() {
-  ensureBucket();
+  const createdBucket = ensureBucket();
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "kheya-seed-"));
   let uploaded = 0;
   try {
@@ -148,7 +161,7 @@ function seed() {
       if (!siteEntry.isDirectory() || siteEntry.name.startsWith(".")) continue;
       const siteRoot = path.join(sitesDir, siteEntry.name);
       for (const file of walk(siteRoot)) {
-        const key = `sites/${siteEntry.name}/${file.rel}`;
+        const key = `${demoPrefix}/${siteEntry.name}/${file.rel}`;
         const contentType = contentTypeFor(file.full);
         const ext = path.extname(file.full).toLowerCase();
         putObject(key, file.full, contentType);
@@ -164,7 +177,7 @@ function seed() {
           uploaded += 2;
         }
       }
-      console.log(`seeded site ${siteEntry.name} -> sites/${siteEntry.name}/`);
+      console.log(`seeded site ${siteEntry.name} -> ${demoPrefix}/${siteEntry.name}/`);
     }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -173,9 +186,11 @@ function seed() {
   const config = fs
     .readFileSync(configTemplate, "utf8")
     .replaceAll("__R2_ENDPOINT__", endpoint)
-    .replaceAll("__BUCKET__", bucket);
+    .replaceAll("__BUCKET__", bucket)
+    .replaceAll("__PREFIX__", demoPrefix);
   fs.writeFileSync(configOutput, config);
-  console.log(`uploaded ${uploaded} objects to ${bucket}`);
+  fs.writeFileSync(metaFile, JSON.stringify({ bucket, prefix: demoPrefix, created: createdBucket }, null, 2) + "\n");
+  console.log(`uploaded ${uploaded} objects to ${bucket} under ${demoPrefix}/`);
   console.log(`wrote ${path.relative(repoRoot, configOutput)}`);
   console.log("hosts line (append to /etc/hosts with sudo):");
   console.log("127.0.0.1 abc.local bbc.local k.local www.k.local secure.local");
@@ -184,8 +199,9 @@ function seed() {
 }
 
 function cleanup() {
+  const prefix = `${demoPrefix}/`;
   const listed = aws(
-    ["s3api", "list-objects-v2", "--bucket", bucket, "--query", "Contents[].Key", "--output", "text"],
+    ["s3api", "list-objects-v2", "--bucket", bucket, "--prefix", prefix, "--query", "Contents[].Key", "--output", "text"],
     { allowFail: true },
   );
   if (!listed.ok) {
@@ -196,7 +212,20 @@ function cleanup() {
   for (const key of keys) {
     aws(["s3api", "delete-object", "--bucket", bucket, "--key", key]);
   }
-  if (keys.length) console.log(`deleted ${keys.length} objects`);
+  if (keys.length) console.log(`deleted ${keys.length} objects under ${prefix}`);
+  const createdBySeed = meta.bucket === bucket && meta.created === true;
+  if (!createdBySeed) {
+    console.log(`kept bucket ${bucket} (not created by this seed script)`);
+    return;
+  }
+  const remaining = aws(
+    ["s3api", "list-objects-v2", "--bucket", bucket, "--max-keys", "1", "--query", "KeyCount", "--output", "text"],
+    { allowFail: true },
+  );
+  if (remaining.ok && remaining.stdout.trim() !== "0") {
+    console.log(`kept bucket ${bucket} because it still contains other objects`);
+    return;
+  }
   for (let attempt = 1; attempt <= 5; attempt++) {
     const del = aws(["s3api", "delete-bucket", "--bucket", bucket], { allowFail: true });
     if (del.ok) {

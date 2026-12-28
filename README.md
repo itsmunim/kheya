@@ -64,11 +64,24 @@ make bench
 | `k.local`, `www.k.local` | Exact + `*.k.local` wildcard matching, plain text object, custom 404, custom response header. |
 | `secure.local` | Forward-auth demo: `401` without `X-Forwarded-User`, `200` with the header. |
 
-Seeding needs Node.js 22+ (for `.br`/`.gz` generation) and the AWS CLI, plus `R2_ENDPOINT`, `R2_ACCESS_KEY`, and `R2_ACCESS_SECRET` in `.env`. The seed script creates the bucket if missing and writes the rendered config to `.local/config.json` (gitignored).
+### Prerequisites
+
+- Node.js 22+ (`.br`/`.gz` generation and the seed script) and AWS CLI v2 on `PATH`.
+- A `.env` in the repo root with the endpoint and keys. Copy `.env.example` and fill it in; `.env` is gitignored:
 
 ```sh
-# 1. Map the demo hosts to localhost (needs sudo; macOS/Linux)
-sudo tee -a /etc/hosts < examples/local/hosts.txt
+R2_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+R2_ACCESS_KEY=<access-key>
+R2_ACCESS_SECRET=<secret-key>
+```
+
+The seed script reads this file directly. `make demo-run` also loads it so Kheya can sign upstream requests; if you use separate read-only keys for serving, seed first with write/admin keys, then update `.env` to the read-only keys before starting Kheya.
+
+### Run with the default bucket
+
+```sh
+# 1. Map the demo hosts to localhost (idempotent; needs sudo on macOS/Linux)
+grep -q 'abc.local' /etc/hosts || sudo tee -a /etc/hosts < examples/local/hosts.txt
 
 # 2. Upload fixtures and render .local/config.json
 node examples/local/seed.mjs   # or: make demo-seed
@@ -78,7 +91,7 @@ make build
 make demo-run
 ```
 
-Open `http://abc.local:8080`, `http://bbc.local:8080`, `http://k.local:8080`, or `http://secure.local:8080`. Secure Local requires a header, for example:
+Open `http://abc.local:8080`, `http://bbc.local:8080`, `http://k.local:8080`, `http://www.k.local:8080`, or `http://secure.local:8080`. Secure Local requires a header, for example:
 
 ```sh
 curl -i http://secure.local:8080/ -H 'X-Forwarded-User: demo-user'
@@ -95,13 +108,30 @@ curl -i --resolve www.k.local:8080:127.0.0.1 http://www.k.local:8080/
 curl -i --resolve secure.local:8080:127.0.0.1 http://secure.local:8080/
 ```
 
-To remove every demo object and the bucket:
+### Use an existing bucket or credentials someone gave you
+
+Set `KHEYA_DEMO_BUCKET` to the bucket you have access to, and optionally set `KHEYA_DEMO_PREFIX` (default `sites`) to choose where the demo objects live inside that bucket:
+
+```sh
+KHEYA_DEMO_BUCKET=shared-demo-bucket \
+KHEYA_DEMO_PREFIX=demos/kheya \
+  node examples/local/seed.mjs
+
+make build
+make demo-run
+```
+
+- The seed script checks `HeadBucket` first. If the bucket already exists it does **not** call `CreateBucket`; it needs list/put/delete access on the chosen prefix (and `HeadBucket`). Bucket create/delete permission is only needed if the bucket is missing.
+- Uploads go only under `<prefix>/<site>/`; the rendered endpoint, bucket, and prefix are written to `.local/config.json` (gitignored) and remembered in `.local/demo.json` for cleanup.
+- `make demo-seed` and `make demo-clean` read `.env` directly. To serve with different credentials, update `.env` after seeding; `make demo-run` loads the updated values.
+
+### Cleanup
 
 ```sh
 node examples/local/seed.mjs --delete   # or: make demo-clean
 ```
 
-Set `KHEYA_DEMO_BUCKET` to use a different bucket name. The seed script needs bucket create/delete permission; use read-only credentials for the running server in production.
+Cleanup removes only objects under the seeded prefix. It deletes the bucket only if the seed script created it and no other objects remain; a pre-existing bucket is left in place. Set `KHEYA_DEMO_BUCKET` / `KHEYA_DEMO_PREFIX` when cleaning if you seeded a non-default target and `.local/demo.json` is unavailable. The seed script needs write/delete permission; use read-only credentials for the running server in production.
 
 ## Configuration
 
