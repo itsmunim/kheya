@@ -58,6 +58,8 @@ func New(dir string, maxBytes, maxObjectBytes int64) (*Cache, error) {
 	return &Cache{dir: dir, maxBytes: maxBytes, maxObjectBytes: maxObjectBytes}, nil
 }
 
+func (c *Cache) MaxObjectBytes() int64 { return c.maxObjectBytes }
+
 func (c *Cache) paths(key string) (body, meta string) {
 	sum := sha256.Sum256([]byte(key))
 	base := hex.EncodeToString(sum[:])
