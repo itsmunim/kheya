@@ -88,6 +88,11 @@ func fakeHandler(capture *http.Request, mu *sync.Mutex) http.Handler {
 		case "echo":
 			w.WriteHeader(http.StatusOK)
 			_, _ = io.WriteString(w, "ok")
+		case "partial":
+			w.Header().Set("Content-Range", "bytes 0-2/5")
+			w.Header().Set("Content-Length", "3")
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = io.WriteString(w, "hel")
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -173,6 +178,15 @@ func TestS3ConditionalAndRangeOptions(t *testing.T) {
 	mu.Unlock()
 	if got.Get("Range") != "bytes=0-2" || got.Get("If-None-Match") != `"nm"` {
 		t.Fatalf("head options not forwarded: %+v", got)
+	}
+	part, err := s.Get(context.Background(), "test-bucket", "partial", Options{Range: "bytes=0-2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	partBody, _ := io.ReadAll(part.Body)
+	part.Body.Close()
+	if part.Status != http.StatusPartialContent || string(partBody) != "hel" || part.Header.Get("Content-Range") != "bytes 0-2/5" {
+		t.Fatalf("partial response = status %d body %q headers %+v", part.Status, partBody, part.Header)
 	}
 	if optString("") != nil || optTime("bad") != nil || optTime("") != nil {
 		t.Fatal("empty/invalid option should be nil")

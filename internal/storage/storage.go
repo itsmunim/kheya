@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -159,7 +160,11 @@ func (s *S3) Get(ctx context.Context, bucket, key string, opts Options) (*Object
 	if out.LastModified != nil {
 		h.Set("Last-Modified", out.LastModified.UTC().Format(http.TimeFormat))
 	}
-	return &Object{Status: http.StatusOK, Body: out.Body, Header: h}, nil
+	status := http.StatusOK
+	if opts.Range != "" && out.ContentRange != nil && strings.HasPrefix(*out.ContentRange, "bytes ") {
+		status = http.StatusPartialContent
+	}
+	return &Object{Status: status, Body: out.Body, Header: h}, nil
 }
 
 func (s *S3) Head(ctx context.Context, bucket, key string, opts Options) (*Object, error) {
