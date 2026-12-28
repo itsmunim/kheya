@@ -79,14 +79,14 @@
             Copy the example config, fill in your endpoint and bucket names, then run it
             with credentials in the environment.
           </p>
-<pre><code>docker pull ghcr.io/itsmunim/kheya:latest
+<pre><code>docker pull ghcr.io/itsmunim/kheya:v0.1.0
 
 # config.json: copy examples/config.json and set storage.endpoint + sites
 docker run --rm -p 8080:8080 \
   -e R2_ACCESS_KEY=your-access-key \
   -e R2_ACCESS_SECRET=your-secret-key \
   -v "$PWD/config.json:/etc/kheya/config.json:ro" \
-  ghcr.io/itsmunim/kheya:latest \
+  ghcr.io/itsmunim/kheya:v0.1.0 \
   -config /etc/kheya/config.json</code></pre>
           <ol class="steps">
             <li>Open <a class="inline" href="https://github.com/itsmunim/kheya/blob/main/examples/config.json">examples/config.json</a> and save it as <code>config.json</code>.</li>

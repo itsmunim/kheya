@@ -39,14 +39,14 @@ Kheya is a small, stateless static-site server for private S3-compatible object 
 For production, pull an explicit version tag rather than `latest`.
 
 ```sh
-docker pull ghcr.io/itsmunim/kheya:latest
+docker pull ghcr.io/itsmunim/kheya:v0.1.0
 
 cp .env.example .env                 # fill in R2_ACCESS_KEY and R2_ACCESS_SECRET
 cp examples/config.json config.json  # set storage.endpoint, bucket, prefix, and hosts
 
 docker run --rm -p 8080:8080 --env-file .env \
   -v "$PWD/config.json:/etc/kheya/config.json:ro" \
-  ghcr.io/itsmunim/kheya:latest \
+  ghcr.io/itsmunim/kheya:v0.1.0 \
   -config /etc/kheya/config.json
 ```
 

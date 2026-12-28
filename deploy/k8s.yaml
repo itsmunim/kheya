@@ -72,7 +72,7 @@ spec:
         fsGroup: 65532
       containers:
         - name: kheya
-          image: ghcr.io/itsmunim/kheya:latest
+          image: ghcr.io/itsmunim/kheya:v0.1.0
           imagePullPolicy: IfNotPresent
           args: ["-config", "/etc/kheya/config.json"]
           ports:
