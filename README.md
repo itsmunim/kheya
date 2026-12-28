@@ -100,6 +100,39 @@ See `examples/config.json` for a complete example.
 - `/healthz`, `/readyz`, and `/metrics` are intentionally unauthenticated and ignore host routing. Restrict them at the network/ingress layer; do not expose `/metrics` publicly.
 - Config reload swaps the site snapshot atomically. Invalid reloads keep the previous config and increment the reload-failure metric.
 
+## Upstream operations
+
+Typical R2/S3 operation counts per request (no listing is ever issued):
+
+| Case | Upstream calls |
+| --- | --- |
+| Cache hit GET | 0 |
+| Cache miss GET | 1 `GetObject` |
+| HEAD | 1 `HeadObject` |
+| Range or conditional GET | 1 `GetObject` |
+| Range with `If-Range` | 1 `HeadObject` + 1 `GetObject` |
+| SPA/404 fallback hit | 1 try per candidate until found |
+| Redirect, preflight, unknown host, traversal | 0 |
+
+The local cache caps object size and never caches partial, private/no-store, authenticated, or aborted streams. The integration test exercises the real R2 path and will fail with a non-zero exit if bucket creation or cleanup fails.
+
+## Benchmark report
+
+Measured on an Apple M1 Pro (10 logical CPUs), Go 1.25, with an in-memory fake upstream and `httptest.ResponseRecorder` as the sink (`-benchtime=100x`). The recorder buffers the response body, so per-op allocations include the body; production streaming writes directly to the network and does not buffer full objects.
+
+| Benchmark | Time/op | Throughput | Alloc/op |
+| --- | --- | --- | --- |
+| Object 1 KiB | 5.9 µs | 173 MB/s | 9.4 KB |
+| Object 100 KiB | 35.1 µs | 2.9 GB/s | 240 KB |
+| Object 1 MiB | 271 µs | 3.9 GB/s | 2.1 MB |
+| Object 10 MiB | 1.83 ms | 5.7 GB/s | 33.5 MB |
+| Cache hit, 1 KiB | 56 µs | 18 MB/s | 11.4 KB |
+| Cache miss/uncacheable, 1 KiB | 64 µs | 16 MB/s | 11.9 KB |
+| Range 1 KiB from 1 MiB | 7.8 µs | 132 MB/s | 10.7 KB |
+| Concurrent 100 KiB streams (`RunParallel`) | 41 µs | 2.5 GB/s | 246 KB |
+
+Synthetic config benchmark: `TestLargeConfigLookup` compiles and routes 100,000 exact-host sites in about 32 ms on the same machine (including map construction). The benchmark numbers exclude real R2 network latency; the live integration test is the source of truth for end-to-end R2 behavior once credentials with bucket create/delete permission are available.
+
 ## Operations
 
 - Logs are JSON on stderr and include method, host, path, status, bytes, duration, request ID, and site.
