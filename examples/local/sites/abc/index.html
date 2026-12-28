@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ABC Local — Kheya demo</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><text y='.9em' font-size='90'>🅰️</text></svg>">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header>
+    <span class="badge">abc.local</span>
+    <h1>ABC Local</h1>
+    <p>Static site served from <code>sites/abc</code> by Kheya.</p>
+  </header>
+  <main>
+    <section class="card">
+      <h2>Try these routes</h2>
+      <ul>
+        <li><a href="/about.html">/about.html</a> — another static HTML page</li>
+        <li><a href="/old">/old</a> — 301 redirect to <code>/about.html</code></li>
+        <li><a href="/missing.js">/missing.js</a> — custom 404 for an asset-like path</li>
+        <li><a href="/range.txt">/range.txt</a> — test ranges with <code>curl -i -H 'Range: bytes=0-9' http://abc.local:8080/range.txt</code></li>
+        <li><a href="/assets/app.js">/assets/app.js</a> — brotli/gzip sibling with immutable cache header</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h2>Request info</h2>
+      <p>Server time: <span id="clock">…</span></p>
+      <p class="hint">Check DevTools Network for <code>ETag</code>, <code>Last-Modified</code>, <code>Vary: Accept-Encoding</code>, and <code>Content-Encoding</code>.</p>
+    </section>
+  </main>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

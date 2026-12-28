@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Secure Local — forward-auth demo</title>
+  <style>
+    body { margin: 0; min-height: 100vh; padding: 3rem 1.25rem; font-family: ui-sans-serif, system-ui, sans-serif; background: radial-gradient(circle at top, #3b2a10, #151006 55%); color: #fff7e6; line-height: 1.55; }
+    main { width: min(720px, 100%); margin: 0 auto; padding: 1.5rem; border: 1px solid #594117; border-radius: .85rem; background: #22190a; }
+    code { padding: .15rem .35rem; border-radius: .35rem; background: #120d05; color: #fde68a; }
+    a { color: #fbbf24; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Secure Local</h1>
+    <p>This site has <code>auth.type = "forward"</code> and trusts <code>X-Forwarded-User</code>.</p>
+    <p>Without the header Kheya returns <strong>401 Unauthorized</strong>. With it, this page loads:</p>
+    <pre><code>curl -i http://secure.local:8080/ \
+  -H 'X-Forwarded-User: demo-user'</code></pre>
+    <p><a href="/">← Back</a></p>
+  </main>
+</body>
+</html>

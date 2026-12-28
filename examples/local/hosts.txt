@@ -1,0 +1,2 @@
+# Kheya local demo hosts — append to /etc/hosts
+127.0.0.1 abc.local bbc.local k.local www.k.local secure.local

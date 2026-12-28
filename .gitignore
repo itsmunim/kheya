@@ -6,3 +6,4 @@
 /coverage.html
 *.test
 .DS_Store
+/.local/

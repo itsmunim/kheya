@@ -1,0 +1,97 @@
+{
+  "listen": ":8080",
+  "storage": {
+    "endpoint": "__R2_ENDPOINT__",
+    "region": "auto",
+    "pathStyle": true,
+    "accessKeyEnv": "R2_ACCESS_KEY",
+    "secretKeyEnv": "R2_ACCESS_SECRET"
+  },
+  "cache": {
+    "dir": ".local/cache",
+    "maxBytes": 67108864,
+    "maxObjectBytes": 1048576,
+    "ttl": "60s"
+  },
+  "maxConcurrentUpstreams": 32,
+  "shutdownTimeout": "10s",
+  "sites": [
+    {
+      "id": "abc",
+      "hosts": ["abc.local"],
+      "bucket": "__BUCKET__",
+      "prefix": "sites/abc",
+      "index": "index.html",
+      "notFoundObject": "404.html",
+      "precompressed": true,
+      "cacheTtl": "30s",
+      "redirects": {
+        "/old": "/about.html"
+      },
+      "headers": {
+        "/*": {
+          "X-Kheya-Site": "abc"
+        },
+        "/assets/*": {
+          "Cache-Control": "public, max-age=31536000, immutable"
+        }
+      }
+    },
+    {
+      "id": "bbc",
+      "hosts": ["bbc.local"],
+      "bucket": "__BUCKET__",
+      "prefix": "sites/bbc",
+      "index": "index.html",
+      "spaFallback": "index.html",
+      "notFoundObject": "404.html",
+      "precompressed": true,
+      "cors": true,
+      "cacheTtl": "30s",
+      "redirects": {
+        "/docs": "/"
+      },
+      "headers": {
+        "/*": {
+          "X-Kheya-Site": "bbc"
+        },
+        "/assets/*": {
+          "Cache-Control": "public, max-age=31536000, immutable"
+        }
+      }
+    },
+    {
+      "id": "k",
+      "hosts": ["k.local", "*.k.local"],
+      "bucket": "__BUCKET__",
+      "prefix": "sites/k",
+      "index": "index.html",
+      "notFoundObject": "404.html",
+      "precompressed": true,
+      "cacheTtl": "30s",
+      "headers": {
+        "/*": {
+          "X-Kheya-Site": "k"
+        }
+      }
+    },
+    {
+      "id": "secure",
+      "hosts": ["secure.local"],
+      "bucket": "__BUCKET__",
+      "prefix": "sites/secure",
+      "index": "index.html",
+      "notFoundObject": "404.html",
+      "precompressed": true,
+      "auth": {
+        "type": "forward",
+        "header": "X-Forwarded-User"
+      },
+      "headers": {
+        "/*": {
+          "X-Kheya-Site": "secure"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>K Local — Kheya demo</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><text y='.9em' font-size='90'>🅺</text></svg>">
+  <style>
+    :root { color-scheme: dark; --bg: #0c1816; --panel: #122623; --text: #e8fff8; --muted: #9bc9bc; --accent: #5eead4; --border: #245047; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; padding: 3rem 1.25rem; font-family: ui-sans-serif, system-ui, sans-serif; background: radial-gradient(circle at top, #123d36, var(--bg) 55%); color: var(--text); line-height: 1.55; }
+    header, main { width: min(760px, 100%); margin: 0 auto; }
+    h1 { margin: 0.4rem 0; font-size: clamp(2rem, 5vw, 3rem); }
+    h2 { margin-top: 0; font-size: 1.15rem; }
+    p { color: var(--muted); }
+    a { color: var(--accent); }
+    code { padding: .15rem .35rem; border-radius: .35rem; background: #08110f; color: #99f6e4; font-size: .9em; }
+    .badge { display: inline-block; padding: .2rem .6rem; border: 1px solid var(--border); border-radius: 999px; color: var(--accent); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; }
+    .card { margin: 1rem 0; padding: 1.25rem 1.4rem; border: 1px solid var(--border); border-radius: .85rem; background: var(--panel); }
+    ul { padding-left: 1.25rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="badge">k.local · *.k.local</span>
+    <h1>K Local</h1>
+    <p>Small site with an exact and wildcard host match, served from <code>sites/k</code>.</p>
+  </header>
+  <main>
+    <section class="card">
+      <h2>Try these routes</h2>
+      <ul>
+        <li><a href="/hello.txt">/hello.txt</a> — plain text object</li>
+        <li><a href="/missing.js">/missing.js</a> — custom 404</li>
+        <li><a href="http://www.k.local:8080/">www.k.local:8080</a> — same site through <code>*.k.local</code></li>
+        <li><code>curl -i http://k.local:8080/</code> — check for <code>X-Kheya-Site: k</code></li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

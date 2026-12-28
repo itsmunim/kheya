@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BBC Local — Kheya SPA demo</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><text y='.9em' font-size='90'>🅱️</text></svg>">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header>
+    <span class="badge">bbc.local</span>
+    <h1>BBC Local</h1>
+    <p>A single-page app shell served from <code>sites/bbc</code> with SPA fallback.</p>
+  </header>
+  <main>
+    <section class="card">
+      <h2>Current route</h2>
+      <p><code id="route">loading…</code></p>
+      <p class="hint">Reload any extensionless route below — Kheya serves <code>index.html</code> for it.</p>
+      <p>
+        <a href="/dashboard">/dashboard</a> ·
+        <a href="/settings/profile">/settings/profile</a> ·
+        <a href="/docs">/docs</a> (redirect) ·
+        <a href="/missing.js">/missing.js</a> (custom 404)
+      </p>
+    </section>
+    <section class="card">
+      <h2>Static features</h2>
+      <ul>
+        <li>SPA fallback: <code>/dashboard</code> and <code>/settings/profile</code></li>
+        <li>Redirect: <code>/docs</code> → <code>/</code></li>
+        <li>Custom 404 for asset-like paths: <code>/missing.js</code></li>
+        <li>CORS enabled: try <code>curl -i -X OPTIONS http://bbc.local:8080/</code></li>
+        <li>Precompressed <code>.br</code>/<code>.gz</code> assets with immutable caching</li>
+      </ul>
+    </section>
+  </main>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>
