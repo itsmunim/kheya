@@ -278,3 +278,215 @@ func TestLargeConfigLookup(t *testing.T) {
 		t.Fatal("unknown host matched")
 	}
 }
+
+func siteJSON(id, host string) string {
+	return fmt.Sprintf(`{"id":%q,"hosts":[%q],"bucket":"b"}`, id, host)
+}
+
+func mustWriteFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLoadDirectory(t *testing.T) {
+	dir := t.TempDir()
+	mustWriteFile(t, filepath.Join(dir, "config.json"), `{
+		"listen": ":9090",
+		"storage": {"endpoint": "https://example.invalid"},
+		"sites": [{"id": "inline", "hosts": ["inline.example.com"], "bucket": "b"}]
+	}`)
+	mustWriteFile(t, filepath.Join(dir, "docs.json"), siteJSON("docs", "docs.example.com"))
+	mustWriteFile(t, filepath.Join(dir, "blog.json"), siteJSON("blog", "blog.example.com"))
+	mustWriteFile(t, filepath.Join(dir, "sites", "extra.json"), siteJSON("extra", "extra.example.com"))
+
+	// Non-JSON, hidden, and unrelated nested files must be ignored.
+	mustWriteFile(t, filepath.Join(dir, "notes.md"), "not config")
+	mustWriteFile(t, filepath.Join(dir, ".hidden.json"), "{")
+	mustWriteFile(t, filepath.Join(dir, "other", "bad.json"), "{")
+
+	snap, err := Load(context.Background(), dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Config.Listen != ":9090" || snap.Config.Storage.Endpoint != "https://example.invalid" {
+		t.Fatalf("base config not applied: %+v", snap.Config)
+	}
+	if len(snap.Config.Sites) != 4 {
+		t.Fatalf("got %d sites: %+v", len(snap.Config.Sites), snap.Config.Sites)
+	}
+	for id, host := range map[string]string{
+		"inline": "inline.example.com",
+		"docs":   "docs.example.com",
+		"blog":   "blog.example.com",
+		"extra":  "extra.example.com",
+	} {
+		site := snap.Lookup(host)
+		if site == nil || site.ID != id {
+			t.Fatalf("Lookup(%q) = %+v, want %q", host, site, id)
+		}
+	}
+	if snap.Lookup("missing.example.com") != nil {
+		t.Fatal("unexpected lookup match")
+	}
+
+	// Reload-style re-scan picks up edits, additions, and removals.
+	mustWriteFile(t, filepath.Join(dir, "blog.json"), siteJSON("blog", "new-blog.example.com"))
+	mustWriteFile(t, filepath.Join(dir, "late.json"), siteJSON("late", "late.example.com"))
+	if err := os.Remove(filepath.Join(dir, "docs.json")); err != nil {
+		t.Fatal(err)
+	}
+	snap, err = Load(context.Background(), dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Lookup("blog.example.com") != nil || snap.Lookup("docs.example.com") != nil {
+		t.Fatal("removed/edited host still resolved")
+	}
+	for id, host := range map[string]string{
+		"inline": "inline.example.com",
+		"blog":   "new-blog.example.com",
+		"extra":  "extra.example.com",
+		"late":   "late.example.com",
+	} {
+		site := snap.Lookup(host)
+		if site == nil || site.ID != id {
+			t.Fatalf("Lookup(%q) = %+v, want %q", host, site, id)
+		}
+	}
+}
+
+func TestLoadDirectoryWithoutBaseConfig(t *testing.T) {
+	dir := t.TempDir()
+	mustWriteFile(t, filepath.Join(dir, "docs.json"), siteJSON("docs", "docs.example.com"))
+	snap, err := Load(context.Background(), dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Config.Listen != ":8080" || snap.Lookup("docs.example.com") == nil {
+		t.Fatalf("unexpected snapshot: %+v", snap.Config)
+	}
+}
+
+func TestLoadDirectorySymlinkedFiles(t *testing.T) {
+	dir := t.TempDir()
+	secretDir := filepath.Join(dir, ".data")
+	mustWriteFile(t, filepath.Join(secretDir, "config.json"), `{"listen":":9191","storage":{"endpoint":"https://example.invalid"}}`)
+	mustWriteFile(t, filepath.Join(secretDir, "docs.json"), siteJSON("docs", "docs.example.com"))
+	if err := os.Symlink(filepath.Join(".data", "config.json"), filepath.Join(dir, "config.json")); err != nil {
+		t.Skipf("symlinks not supported: %v", err)
+	}
+	if err := os.Symlink(filepath.Join(".data", "docs.json"), filepath.Join(dir, "docs.json")); err != nil {
+		t.Skipf("symlinks not supported: %v", err)
+	}
+	snap, err := Load(context.Background(), dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Config.Listen != ":9191" || snap.Lookup("docs.example.com") == nil {
+		t.Fatalf("unexpected snapshot: %+v", snap.Config)
+	}
+}
+
+func TestLoadDirectoryErrors(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, dir string)
+		want  string
+	}{
+		{
+			name: "base invalid json",
+			setup: func(t *testing.T, dir string) {
+				mustWriteFile(t, filepath.Join(dir, "config.json"), "{")
+				mustWriteFile(t, filepath.Join(dir, "docs.json"), siteJSON("docs", "docs.example.com"))
+			},
+			want: "config.json",
+		},
+		{
+			name: "base unknown field",
+			setup: func(t *testing.T, dir string) {
+				mustWriteFile(t, filepath.Join(dir, "config.json"), `{"unknown":1}`)
+				mustWriteFile(t, filepath.Join(dir, "docs.json"), siteJSON("docs", "docs.example.com"))
+			},
+			want: "config.json",
+		},
+		{
+			name: "base is directory",
+			setup: func(t *testing.T, dir string) {
+				if err := os.Mkdir(filepath.Join(dir, "config.json"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				mustWriteFile(t, filepath.Join(dir, "docs.json"), siteJSON("docs", "docs.example.com"))
+			},
+			want: "config.json",
+		},
+		{
+			name: "site invalid json",
+			setup: func(t *testing.T, dir string) {
+				mustWriteFile(t, filepath.Join(dir, "bad.json"), "{")
+			},
+			want: "bad.json",
+		},
+		{
+			name: "site unknown field",
+			setup: func(t *testing.T, dir string) {
+				mustWriteFile(t, filepath.Join(dir, "bad.json"), `{"id":"a","hosts":["a.example.com"],"bucket":"b","unknown":1}`)
+			},
+			want: "bad.json",
+		},
+		{
+			name: "site trailing data",
+			setup: func(t *testing.T, dir string) {
+				mustWriteFile(t, filepath.Join(dir, "bad.json"), siteJSON("a", "a.example.com")+"{}")
+			},
+			want: "bad.json",
+		},
+		{
+			name: "duplicate id",
+			setup: func(t *testing.T, dir string) {
+				mustWriteFile(t, filepath.Join(dir, "a.json"), siteJSON("same", "a.example.com"))
+				mustWriteFile(t, filepath.Join(dir, "b.json"), siteJSON("same", "b.example.com"))
+			},
+			want: "duplicate site id",
+		},
+		{
+			name: "ambiguous host",
+			setup: func(t *testing.T, dir string) {
+				mustWriteFile(t, filepath.Join(dir, "a.json"), siteJSON("a", "same.example.com"))
+				mustWriteFile(t, filepath.Join(dir, "sites", "b.json"), siteJSON("b", "SAME.EXAMPLE.COM"))
+			},
+			want: "ambiguous host",
+		},
+		{
+			name:  "empty directory",
+			setup: func(t *testing.T, dir string) {},
+			want:  "at least one site",
+		},
+		{
+			name: "dangling site symlink",
+			setup: func(t *testing.T, dir string) {
+				if err := os.Symlink("missing.json", filepath.Join(dir, "bad.json")); err != nil {
+					t.Skipf("symlinks not supported: %v", err)
+				}
+			},
+			want: "bad.json",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			tc.setup(t, dir)
+			_, err := Load(context.Background(), dir, nil)
+			if err == nil {
+				t.Fatal("expected error")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error %q does not contain %q", err.Error(), tc.want)
+			}
+		})
+	}
+}

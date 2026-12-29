@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -104,8 +106,6 @@ type Snapshot struct {
 }
 
 func Load(ctx context.Context, src string, client *http.Client) (*Snapshot, error) {
-	var data []byte
-	var err error
 	if strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") {
 		if client == nil {
 			client = &http.Client{Timeout: 15 * time.Second}
@@ -122,20 +122,117 @@ func Load(ctx context.Context, src string, client *http.Client) (*Snapshot, erro
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			return nil, fmt.Errorf("fetch config: status %d", resp.StatusCode)
 		}
-		data, err = readLimited(resp.Body)
+		data, err := readLimited(resp.Body)
 		if err != nil {
 			return nil, fmt.Errorf("read config: %w", err)
 		}
-	} else {
-		data, err = os.ReadFile(src)
-		if err != nil {
-			return nil, fmt.Errorf("read config: %w", err)
-		}
-		if len(data) > maxConfigSize {
-			return nil, errors.New("config exceeds maximum size")
-		}
+		return Parse(data)
+	}
+
+	info, err := os.Stat(src)
+	if err != nil {
+		return nil, fmt.Errorf("read config: %w", err)
+	}
+	if info.IsDir() {
+		return loadDirectory(src)
+	}
+	data, err := readFileLimited(src)
+	if err != nil {
+		return nil, fmt.Errorf("read config: %w", err)
 	}
 	return Parse(data)
+}
+
+func readFileLimited(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return readLimited(f)
+}
+
+func loadDirectory(dir string) (*Snapshot, error) {
+	cfg := &Config{}
+	basePath := filepath.Join(dir, "config.json")
+	if info, err := os.Lstat(basePath); err == nil {
+		if info.IsDir() {
+			return nil, errors.New("read config.json: is a directory")
+		}
+		data, err := readFileLimited(basePath)
+		if err != nil {
+			return nil, fmt.Errorf("read config.json: %w", err)
+		}
+		cfg, err = decodeConfig(data)
+		if err != nil {
+			return nil, fmt.Errorf("config.json: %w", err)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("stat config.json: %w", err)
+	}
+
+	files, err := findSiteFiles(dir)
+	if err != nil {
+		return nil, err
+	}
+	for _, rel := range files {
+		path := filepath.Join(dir, rel)
+		data, err := readFileLimited(path)
+		if err != nil {
+			return nil, fmt.Errorf("read site config %q: %w", rel, err)
+		}
+		site, err := parseSite(data)
+		if err != nil {
+			return nil, fmt.Errorf("site config %q: %w", rel, err)
+		}
+		cfg.Sites = append(cfg.Sites, site)
+	}
+	return Compile(cfg)
+}
+
+func findSiteFiles(dir string) ([]string, error) {
+	var files []string
+	collect := func(relDir string) error {
+		entries, err := os.ReadDir(filepath.Join(dir, relDir))
+		if err != nil {
+			return fmt.Errorf("read config directory %q: %w", relDir, err)
+		}
+		for _, entry := range entries {
+			name := entry.Name()
+			if strings.HasPrefix(name, ".") || !strings.EqualFold(filepath.Ext(name), ".json") {
+				continue
+			}
+			if relDir == "" && name == "config.json" {
+				continue
+			}
+			rel := filepath.Join(relDir, name)
+			info, err := os.Stat(filepath.Join(dir, rel))
+			if err != nil {
+				return fmt.Errorf("stat site config %q: %w", rel, err)
+			}
+			if !info.Mode().IsRegular() {
+				continue
+			}
+			files = append(files, rel)
+		}
+		return nil
+	}
+
+	if err := collect(""); err != nil {
+		return nil, err
+	}
+	sitesDir := filepath.Join(dir, "sites")
+	if info, err := os.Stat(sitesDir); err == nil {
+		if info.IsDir() {
+			if err := collect("sites"); err != nil {
+				return nil, err
+			}
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("stat config directory: %w", err)
+	}
+	sort.Strings(files)
+	return files, nil
 }
 
 func readLimited(r io.Reader) ([]byte, error) {
@@ -150,6 +247,14 @@ func readLimited(r io.Reader) ([]byte, error) {
 }
 
 func Parse(data []byte) (*Snapshot, error) {
+	cfg, err := decodeConfig(data)
+	if err != nil {
+		return nil, err
+	}
+	return Compile(cfg)
+}
+
+func decodeConfig(data []byte) (*Config, error) {
 	var cfg Config
 	dec := json.NewDecoder(strings.NewReader(string(data)))
 	dec.DisallowUnknownFields()
@@ -159,7 +264,20 @@ func Parse(data []byte) (*Snapshot, error) {
 	if err := dec.Decode(&struct{}{}); err != io.EOF {
 		return nil, errors.New("decode config: trailing data")
 	}
-	return Compile(&cfg)
+	return &cfg, nil
+}
+
+func parseSite(data []byte) (Site, error) {
+	var site Site
+	dec := json.NewDecoder(strings.NewReader(string(data)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&site); err != nil {
+		return Site{}, fmt.Errorf("decode site config: %w", err)
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return Site{}, errors.New("decode site config: trailing data")
+	}
+	return site, nil
 }
 
 func Compile(cfg *Config) (*Snapshot, error) {

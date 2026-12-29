@@ -30,8 +30,8 @@ var (
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("kheya", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	configSrc := flags.String("config", "", "path or HTTP(S) URL to the JSON configuration")
-	refresh := flags.Duration("config-refresh", 0, "optional polling interval for HTTP config reloads")
+	configSrc := flags.String("config", "", "path to a JSON config file or directory of site configs, or an HTTP(S) URL")
+	refresh := flags.Duration("config-refresh", 0, "optional polling interval for config reloads")
 	logLevel := flags.String("log-level", "info", "log level: debug, info, warn, error")
 	showVersion := flags.Bool("version", false, "print version and exit")
 	if err := flags.Parse(args); err != nil {

@@ -20,20 +20,19 @@ data:
         "ttl": "60s"
       },
       "maxConcurrentUpstreams": 64,
-      "shutdownTimeout": "10s",
-      "sites": [
-        {
-          "id": "docs",
-          "hosts": ["docs.example.com"],
-          "bucket": "kheya-sites",
-          "prefix": "docs",
-          "index": "index.html",
-          "spaFallback": "index.html",
-          "notFoundObject": "404.html",
-          "precompressed": true,
-          "cors": false
-        }
-      ]
+      "shutdownTimeout": "10s"
+    }
+  docs.json: |
+    {
+      "id": "docs",
+      "hosts": ["docs.example.com"],
+      "bucket": "kheya-sites",
+      "prefix": "docs",
+      "index": "index.html",
+      "spaFallback": "index.html",
+      "notFoundObject": "404.html",
+      "precompressed": true,
+      "cors": false
     }
 ---
 apiVersion: v1
@@ -74,7 +73,7 @@ spec:
         - name: kheya
           image: ghcr.io/itsmunim/kheya:v0.1.0
           imagePullPolicy: IfNotPresent
-          args: ["-config", "/etc/kheya/config.json"]
+          args: ["-config", "/etc/kheya"]
           ports:
             - name: http
               containerPort: 8080

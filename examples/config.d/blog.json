@@ -1,0 +1,10 @@
+{
+  "id": "blog",
+  "hosts": ["blog.example.com"],
+  "bucket": "kheya-sites",
+  "prefix": "blog",
+  "index": "index.html",
+  "spaFallback": "index.html",
+  "notFoundObject": "404.html",
+  "precompressed": true
+}

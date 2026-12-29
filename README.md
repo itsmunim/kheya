@@ -23,7 +23,7 @@ Kheya is a small, stateless static-site server for private S3-compatible object 
 
 ## Features
 
-- JSON configuration from a local file or HTTP(S) URL; atomic reload via `SIGHUP` or optional polling (`-config-refresh`).
+- JSON configuration from a local file, a directory of per-site JSON files, or an HTTP(S) URL; atomic reload via `SIGHUP` or optional polling (`-config-refresh`).
 - Exact and single-level wildcard (`*.example.com`) host routing, multiple sites per bucket/prefix.
 - Directory indexes, custom 404 objects, SPA fallback, permanent redirects, per-path response headers, CORS, forward-auth.
 - Precompressed `.br`/`.gz` variants when `precompressed` is enabled and the client advertises support.
@@ -50,7 +50,7 @@ docker run --rm -p 8080:8080 --env-file .env \
   -config /etc/kheya/config.json
 ```
 
-The image runs as non-root (`65532`) with a writable `/var/cache/kheya` directory for the optional local cache, so the example config works as-is. No writable volume is required; if you run with a read-only root filesystem, mount an `emptyDir`/tmpfs at `cache.dir` (or disable `cache`). Point the hostnames in `config.json` at the container and put TLS in front at your edge, or test locally with `curl -H 'Host: docs.example.com' http://127.0.0.1:8080/`.
+The image runs as non-root (`65532`) with a writable `/var/cache/kheya` directory for the optional local cache, so the example config works as-is. No writable volume is required; if you run with a read-only root filesystem, mount an `emptyDir`/tmpfs at `cache.dir` (or disable `cache`). Point the hostnames in `config.json` at the container and put TLS in front at your edge, or test locally with `curl -H 'Host: docs.example.com' http://127.0.0.1:8080/`. To mount a directory of per-site configs instead, mount it at `/etc/kheya` and pass `-config /etc/kheya`; see [Directory configuration](#directory-configuration).
 
 ### Build from source
 
@@ -161,6 +161,29 @@ Cleanup removes only objects under the seeded prefix. It deletes the bucket only
 
 The config is strict JSON: unknown fields are rejected. Durations are strings such as `"10s"` or `"1m"`.
 
+`-config` accepts a single JSON file, a directory of per-site JSON files, or an HTTP(S) URL.
+
+### Directory configuration
+
+Point `-config` at a directory, for example a Kubernetes ConfigMap volume mount. Shared settings live in an optional `config.json`; each other `*.json` file directly in the directory is one site definition. A `sites/` subdirectory is also scanned for site files.
+
+```text
+/etc/kheya/
+  config.json          # optional shared settings: listen, storage, cache, timeouts, ...
+  docs.json            # one Site object: id, hosts, bucket, prefix, ...
+  blog.json
+  sites/               # optional
+    extra.json
+```
+
+- `config.json` uses the same top-level schema as a single-file config; `sites` may be omitted or empty, and any inline sites are included as well.
+- Each site file uses the fields from the [Site fields](#site-fields) table below. Global fields belong in `config.json`.
+- Files are loaded in sorted order. Hidden files/directories (including Kubernetes `..data` symlink metadata) and non-`.json` files are ignored; symlinked config files are followed.
+- If `config.json` is absent, server-wide defaults apply; at least one site is still required.
+- Any invalid config file fails the whole load. Reloads re-scan the directory, so edits, additions, and removals take effect on `SIGHUP` or `-config-refresh` polling, while keeping the last good snapshot on failure.
+
+See `examples/config.d/` for a multi-site directory example. The Kubernetes manifest in `deploy/k8s.yaml` mounts `config.json` plus per-site files as a directory.
+
 Top-level fields:
 
 | Field | Default | Meaning |
@@ -168,7 +191,7 @@ Top-level fields:
 | `listen` | `":8080"` | TCP listen address. Kheya serves plain HTTP; terminate TLS at the edge. |
 | `storage` | required | S3-compatible endpoint and credentials source. |
 | `cache` | disabled when `dir` is empty | Local-disk cache settings. |
-| `sites` | required | At least one site definition. |
+| `sites` | required in single-file mode | At least one site definition; site files supply entries in directory mode. |
 | `shutdownTimeout` | `"10s"` | Graceful HTTP shutdown deadline. |
 | `readHeaderTimeout` | `"5s"` | HTTP server header read timeout. |
 | `idleTimeout` | `"60s"` | HTTP keep-alive idle timeout. |
@@ -187,7 +210,7 @@ Top-level fields:
 
 `cache` fields: `dir`, `maxBytes` (default 64 MiB), `maxObjectBytes` (default 1 MiB), `ttl` (default `60s`). Objects larger than `maxObjectBytes` are streamed and not cached. Cache entries are reusable across requests and stored atomically.
 
-Site fields:
+### Site fields
 
 | Field | Meaning |
 | --- | --- |
@@ -204,7 +227,7 @@ Site fields:
 | `cors` | Enables `OPTIONS` preflight and `Access-Control-Allow-Origin: *` plus exposure headers on GET/HEAD. |
 | `auth` | `{"type":"forward","header":"X-Forwarded-User"}` rejects requests without a non-empty trusted header with `401`. |
 
-See `examples/config.json` for a complete example.
+See `examples/config.json` for a complete single-file example.
 
 ## Request semantics
 
@@ -257,10 +280,10 @@ Measured on an Apple M1 Pro (10 logical CPUs), Go 1.25, with an in-memory fake u
 
 - Logs are JSON on stderr and include method, host, path, status, bytes, duration, request ID, and site.
 - Prometheus metrics use bounded labels (method, status class/status, site, cache result, upstream result) to avoid cardinality blowups. See the source in `internal/metrics` for exact names.
-- `SIGHUP` reloads the config. For HTTP config sources, `-config-refresh 30s` additionally polls the config URL.
+- `SIGHUP` reloads the config. For file, directory, and HTTP config sources, `-config-refresh 30s` additionally polls/re-scans the config.
 - Graceful shutdown waits up to `shutdownTimeout` for active requests.
 
-Docker and Kubernetes examples are provided in `Dockerfile` and `deploy/k8s.yaml`. The deployment runs non-root with a read-only root filesystem, mounts config and an `emptyDir` cache, and reads R2 credentials from a Secret via `R2_ACCESS_KEY`/`R2_ACCESS_SECRET`. Replace the placeholder endpoint, bucket, host, and image before applying.
+Docker and Kubernetes examples are provided in `Dockerfile` and `deploy/k8s.yaml`. The Kubernetes manifest mounts a ConfigMap as a directory of separate JSON files (`config.json` plus per-site files) and passes `-config /etc/kheya`. The deployment runs non-root with a read-only root filesystem, mounts config and an `emptyDir` cache, and reads R2 credentials from a Secret via `R2_ACCESS_KEY`/`R2_ACCESS_SECRET`. Replace the placeholder endpoint, bucket, host, and image before applying.
 
 ## Integration test and R2 setup
 

@@ -248,3 +248,50 @@ func TestRunCanceledContext(t *testing.T) {
 		t.Fatalf("canceled run code = %d logs:\n%s", code, errLog.String())
 	}
 }
+
+func TestRunDirectoryConfig(t *testing.T) {
+	setupAppEnv(t)
+	dir := t.TempDir()
+	configJSON := `{
+		"listen": "127.0.0.1:0",
+		"storage": {
+			"endpoint": "http://127.0.0.1:1",
+			"region": "auto",
+			"accessKeyEnv": "TEST_R2_KEY",
+			"secretKeyEnv": "TEST_R2_SECRET"
+		}
+	}`
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(configJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	siteJSON := `{"id":"docs","hosts":["docs.test"],"bucket":"bkt"}`
+	if err := os.WriteFile(filepath.Join(dir, "docs.json"), []byte(siteJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errLog safeBuffer
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan int, 1)
+	go func() {
+		done <- Run(ctx, []string{"-config", dir}, &out, &errLog)
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(errLog.String(), `"msg":"listening"`) {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for server start:\n%s", errLog.String())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !strings.Contains(errLog.String(), `"sites":1`) {
+		t.Fatalf("directory site count missing from log:\n%s", errLog.String())
+	}
+	cancel()
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Fatalf("run exit code = %d\n%s", code, errLog.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for shutdown")
+	}
+}
