@@ -81,6 +81,44 @@ func (f *fakeStore) callCount() int {
 	return len(f.calls)
 }
 
+func (f *fakeStore) objectCallsCopy() []fakeCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]fakeCall, 0, len(f.calls))
+	for _, call := range f.calls {
+		if call.key == releaseManifestKey || strings.HasSuffix(call.key, "/"+releaseManifestKey) {
+			continue
+		}
+		out = append(out, call)
+	}
+	return out
+}
+
+func (f *fakeStore) objectCallCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, call := range f.calls {
+		if call.key == releaseManifestKey || strings.HasSuffix(call.key, "/"+releaseManifestKey) {
+			continue
+		}
+		n++
+	}
+	return n
+}
+
+func (f *fakeStore) manifestCallCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, call := range f.calls {
+		if call.key == releaseManifestKey || strings.HasSuffix(call.key, "/"+releaseManifestKey) {
+			n++
+		}
+	}
+	return n
+}
+
 func (f *fakeStore) Get(ctx context.Context, bucket, key string, opts storage.Options) (*storage.Object, error) {
 	return f.do(ctx, bucket, key, opts, false)
 }

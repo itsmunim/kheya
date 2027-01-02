@@ -26,6 +26,7 @@ Kheya is a small, stateless static-site server for private S3-compatible object 
 - JSON configuration from a local file, a directory of per-site JSON files, or an HTTP(S) URL; atomic reload via `SIGHUP` or optional polling (`-config-refresh`).
 - Exact and single-level wildcard (`*.example.com`) host routing, multiple sites per bucket/prefix.
 - Directory indexes, custom 404 objects, SPA fallback, permanent redirects, per-path response headers, CORS, forward-auth.
+- Optional release pointer manifest (`.kheya/_manifest.json`) for atomic rollout switching and rollback under immutable release prefixes.
 - Precompressed `.br`/`.gz` variants when `precompressed` is enabled and the client advertises support.
 - Streaming GET/HEAD, single byte ranges, conditional requests, `If-Range` validation, upstream error sanitization.
 - Bounded local-disk cache (size, object-size cap, TTL) for GET responses.
@@ -233,6 +234,7 @@ See `examples/config.json` for a complete single-file example.
 
 - Only `GET`, `HEAD`, and `OPTIONS` are accepted. `OPTIONS` is accepted only on CORS-enabled sites.
 - Paths are resolved under the site prefix. Traversal (`..`), encoded separators/dots, backslashes, NUL bytes, and malformed encodings are rejected before any upstream request.
+- If `<prefix>/.kheya/_manifest.json` exists, its `location` is prepended to every object lookup for the site. Requests to `/.kheya` and its contents are never served.
 - A path ending in `/` maps to the index object. A path without an extension also tries a directory index if needed.
 - For GET/HEAD misses, Kheya optionally tries the SPA fallback (extensionless paths by default), then the custom 404 object, and otherwise returns a plain 404 without upstream XML details.
 - Precompressed variants are selected before serving the original object when enabled and accepted by the client. `Vary: Accept-Encoding` and `Content-Encoding` are set by Kheya.
@@ -241,6 +243,25 @@ See `examples/config.json` for a complete single-file example.
 - Upstream network/5xx failures return a plain `502` and are logged with request ID and site ID.
 - `/healthz`, `/readyz`, and `/metrics` are intentionally unauthenticated and ignore host routing. Restrict them at the network/ingress layer; do not expose `/metrics` publicly.
 - Config reload swaps the site snapshot atomically. Invalid reloads keep the previous config and increment the reload-failure metric.
+
+### Release pointer manifest
+
+Kheya supports an optional pointer file at `<prefix>/.kheya/_manifest.json`:
+
+```json
+{
+  "version": 1,
+  "location": "rollouts/01JABC123",
+  "previousLocations": ["rollouts/01JABC000"]
+}
+```
+
+- `location` is a relative object prefix under the site prefix. It must not start or end with `/`, contain `..`/`.` segments, backslashes, NUL/control characters, `?`, or `#`.
+- `previousLocations` is optional metadata for publishers; Kheya validates entries but only serves `location`. It never falls back between locations per request.
+- If the manifest is absent, Kheya serves from the site prefix root as before.
+- If the manifest is invalid or unreadable and no previous pointer has been loaded, Kheya returns `502`. Once a pointer has been loaded, refresh failures keep serving the last known location.
+- Parsed pointers are cached in memory for one second per site; the cache is keyed by site ID, bucket, and prefix. A missing manifest is also cached for that interval.
+- Object response caching keys include the resolved location prefix, so a pointer switch does not reuse cached objects from another release.
 
 ## Upstream operations
 
@@ -254,7 +275,8 @@ Typical R2/S3 operation counts per request (no listing is ever issued):
 | Range or conditional GET | 1 `GetObject` |
 | Range with `If-Range` | 1 `HeadObject` + 1 `GetObject` |
 | SPA/404 fallback hit | 1 try per candidate until found |
-| Redirect, preflight, unknown host, traversal | 0 |
+| Release manifest lookup | 1 `GetObject` at most once per second per site; cached otherwise |
+| Redirect, preflight, unknown host, traversal, `/.kheya/*` | 0 |
 
 The local cache caps object size and never caches partial, private/no-store, authenticated, or aborted streams. The integration test exercises the real R2 path and will fail with a non-zero exit if bucket creation or cleanup fails.
 

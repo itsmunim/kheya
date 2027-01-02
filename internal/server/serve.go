@@ -57,14 +57,21 @@ func cleanRequestPath(r *http.Request) (string, bool) {
 }
 
 func objectKey(site *config.Site, rel string) string {
-	rel = strings.TrimPrefix(rel, "/")
-	if site.Prefix == "" {
-		return rel
+	return objectKeyForRelease(site, "", rel)
+}
+
+func objectKeyForRelease(site *config.Site, root, rel string) string {
+	parts := make([]string, 0, 3)
+	if site.Prefix != "" {
+		parts = append(parts, site.Prefix)
 	}
-	if rel == "" {
-		return site.Prefix
+	if root != "" {
+		parts = append(parts, strings.Trim(root, "/"))
 	}
-	return site.Prefix + "/" + rel
+	if rel = strings.TrimPrefix(rel, "/"); rel != "" {
+		parts = append(parts, rel)
+	}
+	return strings.Join(parts, "/")
 }
 
 func buildCandidates(site *config.Site, clean string, accepted []string) []candidate {
@@ -166,21 +173,21 @@ func acceptedEncodings(header string) []string {
 	return out
 }
 
-func (s *Server) servePath(rec *recorder, r *http.Request, site *config.Site, clean string, opts storage.Options, ifRange string) {
+func (s *Server) servePath(rec *recorder, r *http.Request, site *config.Site, clean string, opts storage.Options, ifRange, root string) {
 	var accepted []string
 	if site.Precompressed {
 		accepted = acceptedEncodings(r.Header.Get("Accept-Encoding"))
 	}
-	if s.serveCandidates(rec, r, site, clean, buildCandidates(site, clean, accepted), http.StatusOK, opts, ifRange, true) {
+	if s.serveCandidates(rec, r, site, clean, buildCandidates(site, clean, accepted), http.StatusOK, opts, ifRange, root, true) {
 		return
 	}
 	if site.SPAFallback != "" && spaFallbackAllowed(site, clean) {
-		if s.serveCandidates(rec, r, site, clean, buildCandidatesForFile(site.SPAFallback, accepted), http.StatusOK, opts, ifRange, true) {
+		if s.serveCandidates(rec, r, site, clean, buildCandidatesForFile(site.SPAFallback, accepted), http.StatusOK, opts, ifRange, root, true) {
 			return
 		}
 	}
 	if site.NotFoundObject != "" {
-		if s.serveCandidates(rec, r, site, clean, buildCandidatesForFile(site.NotFoundObject, accepted), http.StatusNotFound, storage.Options{}, "", false) {
+		if s.serveCandidates(rec, r, site, clean, buildCandidatesForFile(site.NotFoundObject, accepted), http.StatusNotFound, storage.Options{}, "", root, false) {
 			return
 		}
 	}
@@ -202,14 +209,14 @@ func (s *Server) siteTTL(site *config.Site) time.Duration {
 	return time.Duration(s.defaultCacheTTL.Load())
 }
 
-func (s *Server) serveCandidates(rec *recorder, r *http.Request, site *config.Site, requestPath string, cands []candidate, statusOverride int, opts storage.Options, ifRange string, allowCache bool) bool {
+func (s *Server) serveCandidates(rec *recorder, r *http.Request, site *config.Site, requestPath string, cands []candidate, statusOverride int, opts storage.Options, ifRange, root string, allowCache bool) bool {
 	ttl := s.siteTTL(site)
 	cacheAllowed := allowCache && r.Method == http.MethodGet && s.cache != nil && ttl > 0 && !hasRequestOptions(opts)
 	if site.Auth != nil && site.Auth.Type != "none" {
 		cacheAllowed = false
 	}
 	for _, cand := range cands {
-		key := objectKey(site, cand.path)
+		key := objectKeyForRelease(site, root, cand.path)
 		cacheKey := site.ID + "\x00" + site.Bucket + "\x00" + key + "\x00" + cand.encoding
 		if cacheAllowed {
 			if entry, rc, ok := s.cache.Open(cacheKey, ttl, time.Now()); ok {

@@ -39,6 +39,9 @@ type Server struct {
 	sem             chan struct{}
 	defaultCacheTTL atomic.Int64
 	bufPool         sync.Pool
+	releasesMu      sync.Mutex
+	releases        map[releaseKey]*releaseState
+	releaseTTL      time.Duration
 }
 
 func New(opts Options) (*Server, error) {
@@ -55,11 +58,13 @@ func New(opts Options) (*Server, error) {
 		opts.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
 	s := &Server{
-		store:   opts.Store,
-		cache:   opts.Cache,
-		metrics: opts.Metrics,
-		logger:  opts.Logger,
-		loader:  opts.Loader,
+		store:      opts.Store,
+		cache:      opts.Cache,
+		metrics:    opts.Metrics,
+		logger:     opts.Logger,
+		loader:     opts.Loader,
+		releases:   make(map[releaseKey]*releaseState),
+		releaseTTL: defaultReleaseManifestTTL,
 	}
 	if n := opts.Snapshot.Config.MaxConcurrentUpstreams; n > 0 {
 		s.sem = make(chan struct{}, n)
@@ -196,9 +201,19 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writePlain(rec, r, http.StatusBadRequest, "bad request\n")
 		return
 	}
+	if isReservedSitePath(clean) {
+		applySiteHeaders(rec.Header(), site, clean)
+		writePlain(rec, r, http.StatusNotFound, "not found\n")
+		return
+	}
 	if target, ok := site.Redirects[clean]; ok {
 		applySiteHeaders(rec.Header(), site, clean)
 		http.Redirect(rec, r, target, http.StatusMovedPermanently)
+		return
+	}
+	root, err := s.releaseRoot(r.Context(), site)
+	if err != nil {
+		s.handleUpstreamError(rec, r, site, clean, err)
 		return
 	}
 	opts := storage.Options{
@@ -208,7 +223,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		IfModifiedSince:   r.Header.Get("If-Modified-Since"),
 		IfUnmodifiedSince: r.Header.Get("If-Unmodified-Since"),
 	}
-	s.servePath(rec, r, site, clean, opts, r.Header.Get("If-Range"))
+	s.servePath(rec, r, site, clean, opts, r.Header.Get("If-Range"), root)
 }
 
 func (s *Server) serveInternal(rec *recorder, r *http.Request) {

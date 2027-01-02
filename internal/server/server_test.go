@@ -400,8 +400,8 @@ func TestCaching(t *testing.T) {
 	if rec.Code != 200 || rec.Body.String() != "hello" {
 		t.Fatalf("second = %d %q", rec.Code, rec.Body.String())
 	}
-	if store.callCount() != 1 {
-		t.Fatalf("cache did not avoid upstream: calls=%d", store.callCount())
+	if store.objectCallCount() != 1 {
+		t.Fatalf("cache did not avoid upstream: calls=%d", store.objectCallCount())
 	}
 	if rec.Header().Get("Content-Type") != "text/html" || rec.Header().Get("Content-Length") != "5" {
 		t.Fatalf("cached headers = %+v", rec.Header())
@@ -434,35 +434,35 @@ func TestCaching(t *testing.T) {
 	}
 
 	// Per-site ttl=0 disables cache.
-	before := store.callCount()
+	before := store.objectCallCount()
 	_ = doReq(s, "GET", "nocache.test", "/", nil)
 	_ = doReq(s, "GET", "nocache.test", "/", nil)
-	if store.callCount()-before != 2 {
-		t.Fatalf("site cacheTtl=0 should disable cache, calls+%d", store.callCount()-before)
+	if store.objectCallCount()-before != 2 {
+		t.Fatalf("site cacheTtl=0 should disable cache, calls+%d", store.objectCallCount()-before)
 	}
 	// no-store / private / oversized objects are not cached.
 	for _, p := range []string{"/nostore.txt", "/private.txt", "/big.txt"} {
-		before := store.callCount()
+		before := store.objectCallCount()
 		_ = doReq(s, "GET", "docs.test", p, nil)
 		_ = doReq(s, "GET", "docs.test", p, nil)
-		if store.callCount()-before != 2 {
-			t.Fatalf("%s should not be cached, calls+%d", p, store.callCount()-before)
+		if store.objectCallCount()-before != 2 {
+			t.Fatalf("%s should not be cached, calls+%d", p, store.objectCallCount()-before)
 		}
 	}
 	// Range and conditional requests bypass cache.
 	_ = doReq(s, "GET", "docs.test", "/assets/app.js", map[string]string{"Range": "bytes=0-0"})
-	if store.callCount() == 0 {
+	if store.objectCallCount() == 0 {
 		t.Fatal("range bypassed cache incorrectly")
 	}
 	// Auth sites never use cache.
-	before = store.callCount()
+	before = store.objectCallCount()
 	hdr := map[string]string{"X-Forwarded-User": "u"}
 	if r := doReq(s, "GET", "auth.test", "/secret.txt", hdr); r.Code != 200 {
 		t.Fatalf("auth request code = %d", r.Code)
 	}
 	_ = doReq(s, "GET", "auth.test", "/secret.txt", hdr)
-	if store.callCount()-before != 2 {
-		t.Fatalf("auth site cached: calls+%d", store.callCount()-before)
+	if store.objectCallCount()-before != 2 {
+		t.Fatalf("auth site cached: calls+%d", store.objectCallCount()-before)
 	}
 	out := metricsText(m)
 	if !strings.Contains(out, "kheya_cache_hits_total") || !strings.Contains(out, "kheya_cache_misses_total") ||
@@ -482,15 +482,15 @@ func TestUpstreamErrorsFailFast(t *testing.T) {
 	if rec.Code != 502 || rec.Body.String() != "bad gateway\n" || strings.Contains(rec.Body.String(), "secret") {
 		t.Fatalf("upstream error = %d %q", rec.Code, rec.Body.String())
 	}
-	if store.callCount() != 1 {
-		t.Fatalf("upstream error should fail fast, calls=%d", store.callCount())
+	if store.objectCallCount() != 1 {
+		t.Fatalf("upstream error should fail fast, calls=%d", store.objectCallCount())
 	}
 	rec = doReq(s, "HEAD", "docs.test", "/fail.txt", nil)
 	if rec.Code != 502 || rec.Body.Len() != 0 {
 		t.Fatalf("head upstream error = %d %q", rec.Code, rec.Body.String())
 	}
 	out := metricsText(m)
-	if !strings.Contains(out, "kheya_upstream_errors_total 2") {
+	if !strings.Contains(out, "kheya_upstream_errors_total 3") {
 		t.Fatalf("unexpected upstream metrics:\n%s", out)
 	}
 }
